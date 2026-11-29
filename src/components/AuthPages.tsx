@@ -20,7 +20,7 @@ interface AuthProps {
 /** Only navigate inside the PWA. Never accept an arbitrary URL from returnTo. */
 function resolveReturnTo(search: string): string {
   const requested = new URLSearchParams(search).get('returnTo') || '';
-  return /^\/(?:properties\/[A-Za-z0-9._-]+|account|landlord(?:\/requests)?|match|my-requests|explore|map|saved)$/.test(requested) ? requested : '';
+  return /^\/(?:properties\/[A-Za-z0-9._-]+|account|landlord(?:\/(?:requests|home))?|match|my-requests|explore|map|saved)$/.test(requested) ? requested : '';
 }
 function nextPage(user: NooklyUser, returnTo: string): string {
   return afterLogin(user, returnTo);

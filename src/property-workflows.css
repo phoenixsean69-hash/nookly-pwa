@@ -54,3 +54,21 @@
 
 .nw-video-tours{margin:18px 0}.nw-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.nw-video-grid video{width:100%;max-height:330px;border-radius:11px;background:#000}
 .nw-pin-marker{height:34px;width:34px;display:grid;place-items:center;border-radius:50% 50% 50% 0;background:#0061ff;color:white;transform:rotate(-45deg);font-size:18px;border:2px solid white;box-shadow:0 3px 10px #0005}
+
+/* Responsive bottom navigation correction */
+nav.mobile-tabs {
+  display: flex !important;
+  justify-content: space-evenly !important;
+  align-items: center;
+  gap: 0 !important;
+}
+
+nav.mobile-tabs > a {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}

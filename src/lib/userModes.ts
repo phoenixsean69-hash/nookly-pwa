@@ -14,9 +14,9 @@ export const isStudent = (user: NooklyUser | null) => experience(user) === 'stud
 export const isLandlord = (user: NooklyUser | null) => experience(user) === 'landlord';
 export const canBrowse = (user: NooklyUser | null) => !user || isTenant(user);
 export const canMatch = canBrowse;
-export const homeFor = (user: NooklyUser | null) => isLandlord(user) ? '/landlord' : canBrowse(user) ? '/' : '/account';
+export const homeFor = (user: NooklyUser | null) => isLandlord(user) ? '/landlord/home' : canBrowse(user) ? '/' : '/account';
 export function afterLogin(user: NooklyUser, requested: string): string {
-  if (isLandlord(user)) return requested === '/landlord/requests' || requested === '/account' ? requested : '/landlord';
+  if (isLandlord(user)) return ['/landlord','/landlord/home','/landlord/requests','/account'].includes(requested) ? requested : '/landlord/home';
   if (!isTenant(user)) return '/account';
   return /^\/(?:properties\/[A-Za-z0-9._-]+|account|match|my-requests|explore|map|saved)$/.test(requested) ? requested : '/';
 }

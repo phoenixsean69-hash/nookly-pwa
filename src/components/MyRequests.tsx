@@ -3,16 +3,18 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, CheckCircle2, ClipboardList, RefreshCw } from 'lucide-react';
 import { listMyRentalRequests, messageOf, type RentalRequest } from '../lib/propertyWorkflows';
 import type { NooklyUser } from '../types';
+import { isTenant } from '../lib/userModes';
 
 export default function MyRequests({user,online}:{user:NooklyUser|null;online:boolean}){
   const [items,setItems]=useState<RentalRequest[]>([]);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
   const refresh=async()=>{
-    if(!user||!online)return;
+    if(!user||!isTenant(user)||!online)return;
     setLoading(true);setError('');
     try{setItems(await listMyRentalRequests(user))}catch(e){setError(messageOf(e))}finally{setLoading(false)}
   };
   useEffect(()=>{void refresh()},[user?.accountId,online]);
   if(!user)return <section className="container page-inner"><div className="nw-panel nw-empty"><ClipboardList size={32}/><h1>Your rental requests</h1><p>Sign in to see enquiries you have sent.</p><Link className="btn" to="/sign-in">Sign in <ArrowRight size={16}/></Link></div></section>;
+  if(!isTenant(user))return <section className="container page-inner"><h1>Tenant requests only</h1><Link to="/">Return home</Link></section>;
   return <section className="container page-inner nw-my-requests-page"><div className="nw-title-row"><div><span className="section-kicker">YOUR RENTAL JOURNEY</span><h1>My rental requests</h1><p>See which enquiries are still pending and which have been answered.</p></div><button className="btn outline-btn" onClick={()=>void refresh()} disabled={!online||loading}><RefreshCw size={16}/>Refresh</button></div>
     {error&&<p className="nw-alert nw-error" role="alert">{error}</p>}
     {!online&&<p className="nw-alert">Reconnect to load current request statuses.</p>}

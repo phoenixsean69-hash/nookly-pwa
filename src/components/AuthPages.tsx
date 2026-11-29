@@ -9,6 +9,7 @@ import { createAccount, repairAccount, signIn, type RegisterInput, type Register
 import { errorMessage } from '../lib/appwrite';
 import { listRegisteredSchools, type RegisteredInstitution } from '../lib/institutions';
 import type { NooklyUser, TenantType } from '../types';
+import { afterLogin } from '../lib/userModes';
 
 interface AuthProps {
   online: boolean;
@@ -19,11 +20,10 @@ interface AuthProps {
 /** Only navigate inside the PWA. Never accept an arbitrary URL from returnTo. */
 function resolveReturnTo(search: string): string {
   const requested = new URLSearchParams(search).get('returnTo') || '';
-  return /^\/(?:properties\/[A-Za-z0-9._-]+|account|landlord)$/.test(requested) ? requested : '';
+  return /^\/(?:properties\/[A-Za-z0-9._-]+|account|landlord(?:\/requests)?|match|my-requests|explore|map|saved)$/.test(requested) ? requested : '';
 }
 function nextPage(user: NooklyUser, returnTo: string): string {
-  return returnTo && (returnTo !== '/landlord' || user.userMode === 'landlord')
-    ? returnTo : user.userMode === 'landlord' ? '/landlord' : '/account';
+  return afterLogin(user, returnTo);
 }
 function authError(error: unknown): string {
   const code = Number((error as { code?: unknown } | null)?.code);

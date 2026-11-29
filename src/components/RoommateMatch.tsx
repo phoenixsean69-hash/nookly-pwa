@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, Edit3, HeartHandshake, LockKeyhole, MapPin, RefreshCw, Search, ShieldCheck, Users, UserRound, Eye, EyeOff } from 'lucide-react';
 import type { NooklyUser } from '../types';
+import { isTenant as tenantAccount, isStudent } from '../lib/userModes';
 import { errorMessage, settings } from '../lib/appwrite';
 import { getMyMatchProfile, findRoommates, saveMatchProfile, setMatchVisibility, type MatchDraft, type RoommateProfile } from '../lib/matchApi';
 import { normalizeLifestyle, profileCompleteness } from '../lib/matching';
@@ -24,7 +25,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
   const [truncated,setTruncated]=useState(false);
   const [query,setQuery]=useState('');
   const [revealed,setRevealed]=useState<string|null>(null);
-  const isTenant=Boolean(user && user.userMode!=='landlord' && user.userMode!=='driver');
+  const isTenant=tenantAccount(user);
   const ready=Boolean(settings.matchProfilesCollectionId);
 
   const loadMatches=useCallback(async(profile:RoommateProfile)=>{
@@ -50,7 +51,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
           setPublish(profile.isActive!==false);
           if(profile.isActive!==false){const ranked=await findRoommates(profile);if(active){setMatches(ranked.matches);setTruncated(ranked.truncated);}}
         } else {
-          setDraft({...emptyDraft,preferredLocation:user.schoolLocation||''});
+          setDraft({...emptyDraft,preferredLocation:isStudent(user)?user.schoolLocation||'':''});
           setEditing(true);
         }
       }catch(e){if(active)setError(errorMessage(e));}

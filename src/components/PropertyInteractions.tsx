@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, CheckCircle2, Heart, Mail, MessageSquare, Pho
 import { databases, Query, requireSetting, settings } from '../lib/appwrite';
 import { asNumber, countLikes, likedByMe, messageOf, postReview, readReviews, recordPropertyView, submitRentalRequest, summarizeReviews, togglePropertyLike, type RequestDraft } from '../lib/propertyWorkflows';
 import type { NooklyUser, Property } from '../types';
+import { isTenant } from '../lib/userModes';
 
 export function PropertyEngagement({property,user,online}:{property:Property;user:NooklyUser|null;online:boolean}){
   const [current,setCurrent]=useState(property);
@@ -23,18 +24,18 @@ export function PropertyEngagement({property,user,online}:{property:Property;use
   useEffect(()=>{setCurrent(property);setLikes(asNumber(property.likes));setLiked(false);setNotice('');setError('');},[property.$id,property.reviews,property.likes]);
   useEffect(()=>{if(!online)return;let active=true;
     void countLikes(property.$id).then(n=>{if(active)setLikes(n)}).catch(()=>{});
-    if(user)void likedByMe(user,property.$id).then(v=>{if(active)setLiked(v)}).catch(()=>{});
+    if(user&&isTenant(user)&&!own)void likedByMe(user,property.$id).then(v=>{if(active)setLiked(v)}).catch(()=>{});
     return ()=>{active=false};
   },[property.$id,user?.accountId,online]);
-  useEffect(()=>{if(online)void recordPropertyView(property.$id,user,property.creatorId);},[property.$id,user?.accountId,online]);
+  useEffect(()=>{if(online&&(!user||isTenant(user)))void recordPropertyView(property.$id,user,property.creatorId);},[property.$id,user?.accountId,online]);
 
   const like=async()=>{
-    if(!user||!online)return;
+    if(!user||!isTenant(user)||own||!online)return;
     setSavingLike(true);setError('');setNotice('');
     try{const result=await togglePropertyLike(user,property.$id);setLikes(result.total);setLiked(result.liked);if(result.syncWarning)setNotice(result.syncWarning);}catch(e){setError(messageOf(e))}finally{setSavingLike(false)}
   };
   const submitReview=async(e:FormEvent)=>{
-    e.preventDefault();if(!user||!online)return;
+    e.preventDefault();if(!user||!isTenant(user)||own||!online)return;
     setSavingReview(true);setError('');setNotice('');
     try{const next=await postReview(user,property.$id,review,rating);setCurrent(next);setReview('');setNotice('Your review has been published.');}catch(e){setError(messageOf(e))}finally{setSavingReview(false)}
   };
@@ -46,12 +47,12 @@ export function PropertyEngagement({property,user,online}:{property:Property;use
       <span><Eye size={17}/><strong>{asNumber(current.views)}</strong> recorded views</span>
     </div>
     <div className="nw-inline-actions">
-      {user?<button className={`btn outline-btn ${liked?'nw-liked':''}`} disabled={savingLike||!online} onClick={()=>void like()} type="button"><Heart size={17} fill={liked?'currentColor':'none'}/>{savingLike?'Saving…':liked?'Unlike':'Like this place'}</button>:<Link className="btn outline-btn" to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}><Heart size={17}/>Sign in to like</Link>}
+      {user&&isTenant(user)&&!own?<button className={`btn outline-btn ${liked?'nw-liked':''}`} disabled={savingLike||!online} onClick={()=>void like()} type="button"><Heart size={17} fill={liked?'currentColor':'none'}/>{savingLike?'Saving…':liked?'Unlike':'Like this place'}</button>:!user?<Link className="btn outline-btn" to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}><Heart size={17}/>Sign in to like</Link>:null}
     </div>
     {error&&<p className="nw-alert nw-error" role="alert">{error}</p>}
     {notice&&<p className="nw-alert" role="status">{notice}</p>}
     {reviews.length?<div className="nw-review-list">{[...reviews].reverse().slice(0,50).map((r,i)=><article className="nw-review" key={`${r.id}-${i}`}><div className="nw-review-top"><strong>{r.userName}</strong><span>{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)}</span></div>{r.date&&<time>{new Date(r.date).toLocaleDateString('en-ZW')}</time>}<p>{r.review}</p></article>)}</div>:<p className="muted">No reviews yet. Be the first to share a genuine experience.</p>}
-    {user&&(!alreadyReviewed&&!own)?<form className="nw-review-form" onSubmit={e=>void submitReview(e)}><h3>Write a review</h3><label>Your rating<select value={rating} onChange={e=>setRating(Number(e.target.value))} disabled={!online}>{[5,4,3,2,1].map(n=><option value={n} key={n}>{n} star{n===1?'':'s'}</option>)}</select></label><label>Experience<textarea required minLength={10} maxLength={1200} value={review} onChange={e=>setReview(e.target.value)} placeholder="Describe the room, landlord communication and what a future tenant should know"/></label><p className="nw-small">Reviews should reflect real experiences. Avoid sharing private contact details.</p><button className="btn" type="submit" disabled={savingReview||!online}><Star size={16}/>{savingReview?'Posting…':'Post review'}</button></form>:user?<p className="nw-small">{own?'Landlords cannot review their own listings.':'You have already reviewed this property.'}</p>:<p className="nw-small"><Link to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}>Sign in</Link> to leave a review.</p>}
+    {user&&isTenant(user)&&(!alreadyReviewed&&!own)?<form className="nw-review-form" onSubmit={e=>void submitReview(e)}><h3>Write a review</h3><label>Your rating<select value={rating} onChange={e=>setRating(Number(e.target.value))} disabled={!online}>{[5,4,3,2,1].map(n=><option value={n} key={n}>{n} star{n===1?'':'s'}</option>)}</select></label><label>Experience<textarea required minLength={10} maxLength={1200} value={review} onChange={e=>setReview(e.target.value)} placeholder="Describe the room, landlord communication and what a future tenant should know"/></label><p className="nw-small">Reviews should reflect real experiences. Avoid sharing private contact details.</p><button className="btn" type="submit" disabled={savingReview||!online}><Star size={16}/>{savingReview?'Posting…':'Post review'}</button></form>:user?<p className="nw-small">{own?'This is your listing.':isTenant(user)?'You have already reviewed this property.':'Reviews are available to tenants.'}</p>:<p className="nw-small"><Link to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}>Sign in</Link> to leave a review.</p>}
   </section>;
 }
 
@@ -64,7 +65,7 @@ export function PropertyEnquiry({property,user,online}:{property:Property;user:N
   const [draft,setDraft]=useState<RequestDraft>({proposedPrice:asNumber(property.price),message:'',moveInDate:'',leaseDuration:'',questions:[]});
   const own=Boolean(user&&(property.creatorId===user.accountId||property.creatorId===user.$id));
   useEffect(()=>{setOpen(false);setNotice('');setError('');setDraft({proposedPrice:asNumber(property.price),message:'',moveInDate:'',leaseDuration:'',questions:[]});setContacts({name:property.creatorName||'',phone:property.creatorPhone||'',email:property.creatorEmail||''});},[property.$id]);
-  useEffect(()=>{if(!user||!online||own||(!property.creatorId&&!property.agent))return;let active=true;
+  useEffect(()=>{if(!user||!isTenant(user)||!online||own||(!property.creatorId&&!property.agent))return;let active=true;
     // Mobile resolves creatorId (account ID) from users. Only do so for authenticated renters.
     void (async()=>{
       try{
@@ -77,9 +78,10 @@ export function PropertyEnquiry({property,user,online}:{property:Property;user:N
     })();return()=>{active=false};
   },[property.$id,property.creatorId,user?.accountId,online,own]);
   const unavailable=property.isAvailable===false||(asNumber(property.totalSlots)>0&&asNumber(property.availableSlots)<=0);
-  const submit=async(e:FormEvent)=>{e.preventDefault();if(!user)return;setBusy(true);setError('');setNotice('');
+  const submit=async(e:FormEvent)=>{e.preventDefault();if(!user||!isTenant(user)||own||!online||unavailable)return;setBusy(true);setError('');setNotice('');
     try{await submitRentalRequest(user,property.$id,draft);setNotice('Your rental request was saved. Follow its progress in My Requests.');setOpen(false);}catch(err){setError(messageOf(err))}finally{setBusy(false)}
   };
+  if(user&&!isTenant(user))return <p className="booking-note">Rental requests are available to tenant accounts.</p>;
   return <div className="nw-enquiry">
     {unavailable&&<p className="nw-alert">This listing is currently marked unavailable. Contact the landlord to confirm future vacancies.</p>}
     {user && !own && (contacts.phone||contacts.email)&&<div className="nw-owner"><p className="nw-small">Contact listed property owner{contacts.name?` · ${contacts.name}`:''}</p><div className="nw-inline-actions">{contacts.phone&&<a href={`tel:${contacts.phone.replace(/[^0-9+]/g,'')}`} className="btn outline-btn"><Phone size={15}/>Call</a>}{contacts.email&&<a href={`mailto:${encodeURIComponent(contacts.email)}?subject=${encodeURIComponent('Nookly enquiry: '+(property.propertyName||'Property'))}`} className="btn outline-btn"><Mail size={15}/>Email</a>}</div></div>}

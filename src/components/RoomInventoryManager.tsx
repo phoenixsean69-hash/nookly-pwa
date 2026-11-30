@@ -3,6 +3,7 @@ import { ArrowLeft, BedDouble, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { NooklyUser, Property } from '../types';
 import { initializeRoomInventory, inventoryPlan, readRoomInventory, validateInventoryPlan, type InventorySummary, type RoomCategoryInput } from '../lib/roomInventoryClient';
 import '../room-inventory.css';
+import DraftInventoryControls from './DraftInventoryControls';
 
 type DraftRow = {key:number; name:string; capacity:string; roomCount:string; rent:string; deposit:string; genderPolicy:RoomCategoryInput['genderPolicy']};
 const initial=(key:number):DraftRow=>({key,name:'',capacity:'4',roomCount:'1',rent:'',deposit:'0',genderPolicy:'mixed'});
@@ -53,7 +54,8 @@ export default function RoomInventoryManager({property,user,online,onBack}:{prop
         <button type="button" className="btn outline-btn" aria-expanded={expanded.includes(c.id)} onClick={()=>setExpanded(old=>old.includes(c.id)?old.filter(id=>id!==c.id):[...old,c.id])}>{expanded.includes(c.id)?'Hide rooms':'View individual rooms'}</button>
         {expanded.includes(c.id)&&<div className="nri-room-list">{c.rooms.map(r=><div className="nri-room" key={r.id}><BedDouble size={21}/><div><strong>{r.roomNumber}</strong><small>{!r.inventoryValid?'Inventory needs verification':r.status!=='active'?r.status:`${r.availableBeds} of ${r.capacity} beds available`}</small></div><span>{r.occupiedBeds} occupied · {r.reservedBeds} reserved</span></div>)}</div>}
       </article>)}
-      <p className="muted">Read-only inventory. Editing room categories, occupancy and publishing will be enabled after the secure allocation workflow is tested.</p>
+      {!published&&<DraftInventoryControls key={`${property.$id}-${version}`} user={user} property={property} online={online} onChange={setData}/>}
+      {published&&<p className="muted">Published inventory is read-only until the secure allocation workflow is ready.</p>}
     </>}
     {data&&data.categories.length===0&&<article className="nw-panel nri-category"><h3>Set up room inventory</h3><p>Define each room type and Nookly will generate its rooms and individual bed records.</p>
       {!paused||published?<p className="nw-alert">Pause an empty test listing before creating its first inventory.</p>:<form className="nri-form" onSubmit={save}>

@@ -6,7 +6,9 @@ import type { NooklyUser } from '../types';
 export type RoomCategoryInput = {name:string; capacity:number; roomCount:number; monthlyRentCents:number; depositCents:number; currency:'USD'; genderPolicy:'mixed'|'male'|'female'};
 export type InventoryRoom = {id:string; roomNumber:string; capacity:number; occupiedBeds:number; reservedBeds:number; availableBeds:number; status:string; inventoryValid:boolean};
 export type InventoryCategory = {id:string; name:string; capacity:number; monthlyRentCents:number; depositCents:number; currency:string; genderPolicy:string; totalRooms:number; availableRooms:number; fullyVacantRooms:number; totalBeds:number; occupiedBeds:number; reservedBeds:number; availableBeds:number; inventoryValid:boolean; rooms:InventoryRoom[]};
-export type InventorySummary = {propertyId:string; mode:'draft'|'inventory'|'legacy'; inventoryReady:boolean; totalRooms:number; availableRooms:number; totalBeds:number; occupiedBeds:number; reservedBeds:number; availableBeds:number; inventoryValid:boolean; categories:InventoryCategory[]};
+export type InventoryBed = {id:string;roomId:string;bedNumber:number;status:string;editable:boolean};
+export type InventoryEdit = {kind:"pricing";roomTypeId:string;monthlyRentCents:number;depositCents:number}|{kind:"roomStatus";roomId:string;status:"active"|"maintenance"}|{kind:"bedStatus";bedId:string;status:"vacant"|"unavailable"}|{kind:"categoryDetails";roomTypeId:string;name:string;genderPolicy:RoomCategoryInput["genderPolicy"]}|{kind:"roomLabel";roomId:string;roomNumber:string}|{kind:"replaceLayout";categories:RoomCategoryInput[];confirmEmpty:true};
+export type InventorySummary = {beds?:InventoryBed[];layoutEditable?:boolean;propertyId:string; mode:'draft'|'inventory'|'legacy'; inventoryReady:boolean; totalRooms:number; availableRooms:number; totalBeds:number; occupiedBeds:number; reservedBeds:number; availableBeds:number; inventoryValid:boolean; categories:InventoryCategory[]};
 export function inventoryPlan(categories:RoomCategoryInput[]) {
   const rooms=categories.reduce((sum,c)=>sum+c.roomCount,0);
   const beds=categories.reduce((sum,c)=>sum+c.capacity*c.roomCount,0);
@@ -46,3 +48,6 @@ export function initializeRoomInventory(user:NooklyUser,propertyId:string,catego
   const error=validateInventoryPlan(categories);if(error)throw new Error(error);
   return execute(user,propertyId,{action:'initializeRoomInventory',confirmEmpty:true,categories});
 }
+
+export function readEditableInventory(user:NooklyUser,propertyId:string){return execute(user,propertyId,{action:"getEditableInventory"});}
+export function editInventoryDraft(user:NooklyUser,propertyId:string,edit:InventoryEdit){return execute(user,propertyId,{...edit,action:"editInventoryDraft"});}

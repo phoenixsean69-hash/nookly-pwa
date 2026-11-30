@@ -27,3 +27,9 @@
 .nri-form .nri-confirm{display:flex;align-items:flex-start;gap:8px;}
 .nri-confirm input{margin-top:3px;}
 @media(max-width:450px){.nri-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.nri-category{padding:12px;}.nri-metrics>div{padding:10px;}.nri-metrics strong{font-size:22px;}}
+
+/* Draft inventory editing */
+.nri-editor details{border-top:1px solid rgba(128,128,128,.28);padding:12px 0}.nri-editor summary{cursor:pointer;font-weight:600;padding:6px 0}.nri-edit-room{border-top:1px solid rgba(128,128,128,.25);padding:12px 0}.nri-edit-beds{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin-top:12px}.nri-edit-beds>div{display:grid;gap:6px;padding:8px;border:1px solid rgba(128,128,128,.3);border-radius:8px}.nri-edit-beds small{color:inherit;opacity:.75}.nri-edit-beds .btn{width:100%;min-width:0;padding:8px}.nri-editor .nri-category-head{flex-wrap:wrap}
+
+/* New property rooms */
+.nri-property-fields{border:0;padding:0;margin:0;min-width:0}.nri-create{display:grid;gap:12px;margin:20px 0}.nri-create h3,.nri-create p{margin:0}.nri-create-category{display:grid;gap:10px;min-width:0;border:1px solid rgba(128,128,128,.35);padding:12px;border-radius:8px;margin:0}.nri-create label{display:grid;gap:5px;min-width:0}.nri-create input:not([type=checkbox]),.nri-create select{width:100%;min-width:0;padding:9px;border:1px solid rgba(128,128,128,.4);border-radius:6px;background:transparent;color:inherit;font:inherit}.nri-create .nw-checkbox{display:flex;align-items:flex-start;gap:8px}.nri-create-category legend{padding:0 6px;font-weight:600}@media(max-width:480px){.nri-create .nri-fields{grid-template-columns:1fr}}

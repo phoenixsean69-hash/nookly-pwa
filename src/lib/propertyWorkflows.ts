@@ -173,6 +173,21 @@ export async function createListing(user:NooklyUser,draft:ListingDraft):Promise<
   // Preserve mobile's agent=user document ID, creatorId=Appwrite account ID.
   return await databases.createDocument({databaseId:db(),collectionId:propertiesId(),documentId:ID.unique(),data:{...data,creatorId:user.accountId,agent:user.$id}}) as unknown as Property;
 }
+// Create an owner-only paused boarding draft, using a stable form ID for retries.
+export async function createPrivateRoomListing(user:NooklyUser,draft:ListingDraft,documentId:string):Promise<Property>{
+  await assertSession(user);
+  if(user.userMode!=='landlord'||draft.type!=='Boarding'||draft.isAvailable!==false||draft.totalSlots!==0||draft.availableSlots!==0)throw new Error('A paused boarding draft is required.');
+  const data=listingData(draft);
+  try{
+    return await databases.createDocument({databaseId:db(),collectionId:propertiesId(),documentId,data:{...data,creatorId:user.accountId,agent:user.$id},permissions:[Permission.read(Role.user(user.accountId)),Permission.update(Role.user(user.accountId))]}) as unknown as Property;
+  }catch(error){
+    // If the create succeeded but its response was lost, recover the same ID.
+    let existing:Property;
+    try{existing=await propertyById(documentId)}catch{throw error}
+    if(existing.creatorId!==user.accountId||existing.type!=='Boarding'||existing.isAvailable!==false||existing.inventoryReady===true||asNumber(existing.totalSlots)!==0)throw error;
+    return existing;
+  }
+}
 export async function assertPropertyOwner(user:NooklyUser,id:string):Promise<Property>{
   await assertSession(user);
   if(user.userMode!=='landlord') throw new Error('Landlord access required.');

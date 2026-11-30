@@ -13,7 +13,9 @@ import { MapBrowsePage, PropertyLocationPanel } from './components/NooklyMaps';
 import './map-features.css';
 import { errorMessage, missingCoreSettings, Query, databases, settings } from './lib/appwrite';
 import { changeFavorite, importGuestFavorites, synchronizeFavorites } from './lib/favorites';
-import { facilitiesOf, filterProperties, imageOf, loadProperties, loadProperty, priceOf } from './lib/housing';
+import { filterProperties, imageOf, loadProperties, loadProperty, priceOf } from './lib/housing';
+import { FacilityDisplay, FacilityFilter } from './components/FacilityControls';
+// NOOKLY_FACILITIES_ZW_V1
 import { getFavorites, getPendingFavorites } from './lib/offline';
 import { RESIDENTIAL_TYPES, type NooklyUser, type Property } from './types';
 import { canBrowse, canMatch, experience, homeFor, isLandlord, isStudent, isTenant } from './lib/userModes';
@@ -135,7 +137,7 @@ function PropertyCard({ property, state }: { property: Property; state: AppState
     <div className="card-body">
       <div className="mobile-card-heading"><Link to={`/properties/${encodeURIComponent(property.$id)}`} className="property-title">{property.propertyName || property.type || 'Accommodation'}</Link>
         <button className={`mobile-save ${saved ? 'is-saved' : ''}`} aria-label={saved ? 'Remove from favorites' : 'Save property'} aria-pressed={saved} onClick={() => void state.toggleFavorite(property.$id)}><Heart size={18} fill={saved?'currentColor':'none'}/></button></div>
-      <span className="property-address">{property.address || 'Location not provided'}</span>
+      <span className="property-address">{property.address || 'Location not provided'}</span><FacilityDisplay value={property.facilities} compact/>
       <div className="mobile-card-bottom"><span className={priceDropped ? 'is-deal' : ''}>${money(priceOf(property))}<small>{priceSuffix(property.type)}</small></span>
       {Number(property.likes) > 0 && <span className="like-count"><Heart size={14} fill="#ff69b4" color="#ff69b4"/>{property.likes}</span>}</div>
     </div>
@@ -186,12 +188,13 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
   const [location, setLocation] = useState('');
   const [max, setMax] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [requiredFacilities,setRequiredFacilities]=useState<string[]>([]);
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {const timer = window.setInterval(() => setClock(new Date()), 60_000); return () => window.clearInterval(timer)}, []);
   const period = clock.getHours() >= 6 && clock.getHours() < 12 ? 'morning' : clock.getHours() >= 12 && clock.getHours() < 17 ? 'afternoon' : clock.getHours() >= 17 && clock.getHours() < 20 ? 'sunset' : 'night';
   const greeting = clock.getHours() < 12 ? 'Good Morning' : clock.getHours() < 18 ? 'Good Afternoon' : 'Good Evening';
   const featured = state.properties.slice(0, 6);
-  const visible = useMemo(() => filterProperties(state.properties, { search, category, maximumPrice: max.trim() ? Number(max) : null, schoolLocation: location, availableOnly: true }), [state.properties, search, category, location, max]);
+  const visible = useMemo(() => filterProperties(state.properties, { search, category, maximumPrice: max.trim() ? Number(max) : null, schoolLocation: location, availableOnly: true, requiredFacilities }), [state.properties, search, category, location, max, requiredFacilities]);
   const isHome = mode === 'home';
   const student = isStudent(state.user);
   const modeType = experience(state.user);
@@ -227,9 +230,9 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
         <div className="native-explore-search">
           <label className="native-search-input"><Search size={20}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, address, type or facilities..." aria-label="Search properties"/>{search&&<button aria-label="Clear search" onClick={()=>setSearch('')}><X size={17}/></button>}</label>
           <label className="native-location-input"><MapPin size={19}/><input value={location} onChange={e=>setLocation(e.target.value)} placeholder={student ? "Town or school area" : "Town or neighbourhood"} aria-label="Location filter"/></label>
-          <button className="native-filter-button" onClick={()=>setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}><SlidersHorizontal size={18}/> Filters <ChevronDown size={15}/></button>
+          <button className="native-filter-button" onClick={()=>setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}><SlidersHorizontal size={18}/> Filters{requiredFacilities.length>0?` (${requiredFacilities.length})`:null} <ChevronDown size={15}/></button>
         </div>
-        {filtersOpen && <div className="native-extra-filters"><label>Maximum rent (USD)<input type="number" min="0" value={max} onChange={e=>setMax(e.target.value)} placeholder="Any price"/></label><button onClick={()=>{setMax('');setLocation('');setSearch('');setCategory('All')}}>Clear filters</button></div>}
+        {filtersOpen && <div className="nf-filter-panel"><div className="native-extra-filters"><label>Maximum rent (USD)<input type="number" min="0" value={max} onChange={e=>setMax(e.target.value)} placeholder="Any price"/></label><button onClick={()=>{setMax('');setLocation('');setSearch('');setCategory('All');setRequiredFacilities([])}}>Clear filters</button></div><FacilityFilter selected={requiredFacilities} onChange={setRequiredFacilities}/></div>}
       </>}
       <div className="native-chips" role="group" aria-label="Property types">{RESIDENTIAL_TYPES.map(type => <button key={type} onClick={()=>setCategory(type)} className={category === type?'active':''}>{type === 'Boarding'?'Boarding House':type}</button>)}</div>
       <div className="native-section-heading recommended-heading"><div><h2>{isHome ? 'Recommended' : student ? 'Student accommodation' : 'All accommodation'}</h2><p>{isHome ? 'Ranked housing from Nookly' : 'Search and filter Nookly accommodation'}</p></div><Link to="/map" className="native-refresh"><MapPin size={17}/> View map</Link><button className="native-refresh" disabled={!state.online || state.loading} onClick={()=>void state.refresh()} aria-label="Refresh properties"><RefreshCw size={18} className={state.loading?'spinning':''}/><span>Refresh</span></button></div>
@@ -237,7 +240,7 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
       <div className="mobile-result-count">{state.loading&&!state.properties.length?'Loading accommodation…':`${visible.length} propert${visible.length===1?'y':'ies'} found`}</div>
       {state.loading && !state.properties.length ? <div className="card-grid">{Array.from({length:6},(_,i)=><div className="card-skeleton" key={i}/>)}</div>
         : visible.length ? <div className="card-grid">{visible.map(property=><PropertyCard key={property.$id} property={property} state={state}/>)}</div>
-        : <Empty icon={<Search size={32}/>} title={state.loadError?'Unable to load properties':'No matching homes yet'} desc={state.loadError || 'Try another search term, property type or location.'} action={<button className="btn" onClick={()=>{setSearch('');setLocation('');setMax('');setCategory('All');void state.refresh()}}>Try again</button>}/>}
+        : <Empty icon={<Search size={32}/>} title={state.loadError?'Unable to load properties':'No matching homes yet'} desc={state.loadError || 'Try another search term, property type or location.'} action={<button className="btn" onClick={()=>{setSearch('');setLocation('');setMax('');setCategory('All');setRequiredFacilities([]);void state.refresh()}}>Try again</button>}/>}
     </div>
   </>;
 }
@@ -283,7 +286,7 @@ function Detail({ state }: { state: AppState }) {
     {cached && <div className="status-line"><WifiOff size={16}/> Viewing saved property details. Availability and prices may have changed.</div>}
     <div className="detail-gallery"><div className="gallery-primary">{photos[0] ? <img src={photos[0]} alt={property.propertyName || 'Property photo'}/> : <div className="photo-placeholder"><House size={54}/><span>Photo unavailable</span></div>}</div><div className="gallery-side">{photos.slice(1,3).map((src,i)=><img src={src} alt={`Property photo ${i+2}`} key={src}/>)}{photos.length<2 && <div className="photo-placeholder">More photos coming soon</div>}</div></div>
     {(['video1','video2','video3'] as const).some(key=>typeof property[key]==='string' && /^https?:\/\//.test(String(property[key])))&&<section className="nw-panel nw-video-tours"><h2>Video tours</h2><div className="nw-video-grid">{(['video1','video2','video3'] as const).map((key,i)=>typeof property[key]==='string'&&/^https?:\/\//.test(String(property[key]))?<video key={key} controls preload="metadata" playsInline src={String(property[key])} aria-label={`Property video tour ${i+1}`}/>:null)}</div></section>}
-    <div className="detail-layout"><section><div className="detail-block"><h2>About this place</h2><p className="long-copy">{property.description || 'No property description has been provided yet.'}</p></div><div className="detail-block"><h2>What this place offers</h2>{facilitiesOf(property).length ? <div className="amenity-grid">{facilitiesOf(property).map(f => <span key={f}><Check size={18}/>{f}</span>)}</div> : <p className="muted">Amenities have not been listed.</p>}</div><PropertyLocationPanel property={property}/><PropertyEngagement property={property} user={state.user} online={state.online}/></section>
+    <div className="detail-layout"><section><div className="detail-block"><h2>About this place</h2><p className="long-copy">{property.description || 'No property description has been provided yet.'}</p></div><div className="detail-block"><h2>What this place offers</h2><FacilityDisplay value={property.facilities}/></div><PropertyLocationPanel property={property}/><PropertyEngagement property={property} user={state.user} online={state.online}/></section>
       <aside className="booking-box"><span className="section-kicker">MONTHLY RENT</span><div className="booking-price">${money(priceOf(property))}<small> / month</small></div><div className="booking-sep"/>{Number(property.bedrooms)>0 && <div className="spec-row"><BedDouble size={19}/><span>Bedrooms</span><strong>{property.bedrooms}</strong></div>}{Number(property.roomFor)>0 && <div className="spec-row"><UserRound size={19}/><span>Room for</span><strong>{property.roomFor}</strong></div>}{Number(property.availableSlots)>=0 && property.availableSlots!==undefined && <div className="spec-row"><Check size={19}/><span>Available slots</span><strong>{property.availableSlots}</strong></div>}
         <div className="booking-sep"/>
         {landlordPreview ? <Link className="btn btn-wide" to="/landlord">Manage this property</Link> : <PropertyEnquiry property={property} user={state.user} online={state.online}/>}

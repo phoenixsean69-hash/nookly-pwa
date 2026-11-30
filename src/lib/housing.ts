@@ -1,6 +1,8 @@
 import { databases, Query, requireSetting, settings } from './appwrite';
 import { getCachedProperties, getCachedProperty, isFresh, saveCachedProperties, saveCachedProperty } from './offline';
 import type { Property } from '../types';
+import { matchesFacilities, parseFacilities } from './facilities';
+// NOOKLY_FACILITIES_ZW_V1
 
 const NON_RESIDENTIAL = new Set(['commercial', 'farm', 'industrial', 'land', 'office', 'shop', 'warehouse', 'workplace']);
 const MAX_PAGES = 20; // Match Nookly mobile's existing paging cap (2,000 listings).
@@ -66,13 +68,7 @@ export async function loadProperty(accountId: string, id: string): Promise<{ pro
   }
 }
 
-export function facilitiesOf(property: Property): string[] {
-  const value = property.facilities;
-  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string');
-  if (typeof value === 'string') return value.split(',').map(part => part.trim()).filter(Boolean);
-  if (value && typeof value === 'object') return Object.entries(value).filter(([, enabled]) => Boolean(enabled)).map(([label]) => label);
-  return [];
-}
+export function facilitiesOf(property: Property): string[] {return parseFacilities(property.facilities);}
 
 export function priceOf(property: Property): number {
   const original = Number(property.price || 0);
@@ -86,7 +82,7 @@ export function imageOf(property: Property): string | null {
   return typeof valid === 'string' ? valid : null;
 }
 
-export function filterProperties(properties: Property[], opts: { search: string; category: string; maximumPrice: number | null; schoolLocation: string; availableOnly: boolean }): Property[] {
+export function filterProperties(properties: Property[], opts: { search: string; category: string; maximumPrice: number | null; schoolLocation: string; availableOnly: boolean; requiredFacilities?: readonly string[] }): Property[] {
   const q = opts.search.trim().toLowerCase();
   const location = opts.schoolLocation.trim().toLowerCase();
   return properties.filter(property => {
@@ -94,6 +90,7 @@ export function filterProperties(properties: Property[], opts: { search: string;
     if (opts.category !== 'All' && !(opts.category === 'Boarding' ? /boarding|hostel/i.test(type) : type.toLowerCase() === opts.category.toLowerCase())) return false;
     if (opts.maximumPrice !== null && priceOf(property) > opts.maximumPrice) return false;
     if (opts.availableOnly && property.isAvailable === false) return false;
+    if (!matchesFacilities(property.facilities,opts.requiredFacilities||[])) return false;
     if (location && !String(property.address || '').toLowerCase().includes(location)) return false;
     if (q && ![property.propertyName, property.address, property.description, type, facilitiesOf(property).join(' ')].join(' ').toLowerCase().includes(q)) return false;
     return true;

@@ -11,7 +11,7 @@ import { imageOf, priceOf } from '../lib/housing';
 export type MapPoint = { id: string; title: string; coordinates: Coordinates; kind: 'home'|'poi'|'self'; category?: PoiCategory; price?: number };
 type MapMode = 'street' | 'hybrid';
 
-function MapCanvas({points,selectedId,onSelect,zoom=14}: {points:MapPoint[]; selectedId?:string|null; onSelect?:(id:string)=>void; zoom?:number}) {
+function MapCanvas({points,selectedId,onSelect,zoom=14,embedded=false}: {points:MapPoint[]; selectedId?:string|null; onSelect?:(id:string)=>void; zoom?:number; embedded?:boolean}) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap|null>(null);
   const layerGroup = useRef<LeafletLayerGroup|null>(null);
@@ -22,6 +22,9 @@ function MapCanvas({points,selectedId,onSelect,zoom=14}: {points:MapPoint[]; sel
   const [ready,setReady] = useState(false);
   const [mapError,setMapError] = useState('');
   const [mapMode,setMapMode] = useState<MapMode>('street');
+  // nookly-map-scroll-v1
+  const [moveMap,setMoveMap]=useState(false);
+  const interactive=!embedded||moveMap;
   const onSelectRef = useRef(onSelect);
   useEffect(()=>{onSelectRef.current=onSelect},[onSelect]);
   const pointsRef=useRef(points);
@@ -36,7 +39,7 @@ function MapCanvas({points,selectedId,onSelect,zoom=14}: {points:MapPoint[]; sel
       leaflet.current=L;
       const activePoints = pointsRef.current;
       const first=activePoints[0]?.coordinates || {latitude:-17.8252,longitude:31.0335};
-      const instance=L.map(element.current,{zoomControl:true,scrollWheelZoom:false,attributionControl:true}).setView([first.latitude,first.longitude],zoom);
+      const instance=L.map(element.current,{zoomControl:true,scrollWheelZoom:false,attributionControl:true,dragging:!embedded,touchZoom:!embedded,doubleClickZoom:!embedded,boxZoom:!embedded,keyboard:!embedded}).setView([first.latitude,first.longitude],zoom);
       const defaultLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'});
       // Matches Nookly Mobile's street / hybrid imagery choices.
       const hybrid=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
@@ -51,6 +54,14 @@ function MapCanvas({points,selectedId,onSelect,zoom=14}: {points:MapPoint[]; sel
     // Create the Leaflet instance only once per mounted map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
+
+  useEffect(()=>{
+    if(!ready||!map.current)return;
+    const m=map.current;
+    if(interactive){m.dragging.enable();m.touchZoom.enable();m.doubleClickZoom.enable();m.boxZoom.enable();m.keyboard.enable();}
+    else{m.dragging.disable();m.touchZoom.disable();m.doubleClickZoom.disable();m.boxZoom.disable();m.keyboard.disable();}
+    m.scrollWheelZoom.disable();
+  },[ready,interactive]);
 
   useEffect(()=>{
     if (!ready || !map.current || !street.current || !satellite.current || !labels.current) return;
@@ -89,9 +100,10 @@ function MapCanvas({points,selectedId,onSelect,zoom=14}: {points:MapPoint[]; sel
   },[selectedId,ready]);
 
   return <div className="nookly-map-canvas">
-    <div ref={element} className="nookly-map-leaflet" aria-label="Interactive accommodation map" role="application"/>
+    <div ref={element} style={embedded?{touchAction:interactive?'none':'pan-y'}:undefined} className="nookly-map-leaflet" aria-label="Interactive accommodation map" role="application"/>
     {mapError&&<p className="nookly-map-error" role="alert">{mapError}</p>}
-    <div className="nookly-map-basemap" role="group" aria-label="Map style">
+    <div className="nookly-map-basemap" role="group" aria-label="Map controls">
+      {embedded&&<button type="button" className={moveMap?'active':''} aria-pressed={moveMap} onClick={()=>setMoveMap(v=>!v)}>{moveMap?'Done':'Move map'}</button>}
       <button type="button" className={mapMode==='street'?'active':''} onClick={()=>setMapMode('street')} aria-pressed={mapMode==='street'}>Street</button>
       <button type="button" className={mapMode==='hybrid'?'active':''} onClick={()=>setMapMode('hybrid')} aria-pressed={mapMode==='hybrid'}>Satellite</button>
     </div>
@@ -187,7 +199,7 @@ export function PropertyLocationPanel({property}: {property:Property}) {
   return <section className="detail-block nookly-property-location">
     <div className="nookly-map-detail-heading"><div><span className="section-kicker">LOCATION</span><h2>Where you'll live</h2><p>{property.address||'Property address has not been provided.'}</p></div>{coordinates&&<Link to={`/map?property=${encodeURIComponent(property.$id)}`} className="btn outline-btn btn-small"><Compass size={16}/> Full map</Link>}</div>
     {coordinates? <>
-      <div className="nookly-property-map"><MapCanvas points={points} selectedId={selected?.id||'home'} onSelect={setSelectedId} zoom={15}/></div>
+      <div className="nookly-property-map"><MapCanvas embedded points={points} selectedId={selected?.id||'home'} onSelect={setSelectedId} zoom={15}/></div>
       <div className="nookly-map-detail-actions"><a href={openMapsUrl(coordinates)} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> Open in Maps</a><a href={`https://www.google.com/maps/dir/?api=1&destination=${coordinates.latitude}%2C${coordinates.longitude}`} target="_blank" rel="noopener noreferrer"><Navigation size={16}/> Get directions</a></div>
       <button type="button" className="nookly-amenities-trigger" onClick={()=>{if(!expanded&&pois.length===0&&!loading)void reload();setExpanded(v=>!v)}} aria-expanded={expanded}><Layers size={18}/><span><strong>Nearby amenities</strong><small>Schools, colleges, hospitals, shopping, public transport and more · within 2 km</small></span><span>{expanded?'−':'+'}</span></button>
       {expanded&&<div className="nookly-amenities-content">

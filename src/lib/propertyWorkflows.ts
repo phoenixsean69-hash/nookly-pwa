@@ -196,8 +196,11 @@ export async function assertPropertyOwner(user:NooklyUser,id:string):Promise<Pro
   return property;
 }
 export async function editListing(user:NooklyUser,id:string,draft:ListingDraft):Promise<Property>{
-  await assertPropertyOwner(user,id);
-  return await databases.updateDocument({databaseId:db(),collectionId:propertiesId(),documentId:id,data:listingData(draft)}) as unknown as Property;
+  const current=await assertPropertyOwner(user,id);
+  const data=listingData(draft);
+  // nookly-listing-parity-v1
+  if(/^(boarding(?: house)?|hostel)$/i.test(String(current.type||'').trim())&&(current.isAvailable===false||current.inventoryReady===true))delete data.bathrooms;
+  return await databases.updateDocument({databaseId:db(),collectionId:propertiesId(),documentId:id,data}) as unknown as Property;
 }
 export async function setListingAvailable(user:NooklyUser,id:string,active:boolean):Promise<Property>{
   const p=await assertPropertyOwner(user,id);

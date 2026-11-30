@@ -72,3 +72,12 @@ nav.mobile-tabs > a {
   align-items: center;
   text-align: center;
 }
+
+/* nookly-room-setup-v3 */
+.nw-tabs.nw-landlord-nav{display:flex;align-items:stretch;gap:24px;margin:18px 0 22px;border-bottom:1px solid var(--line);overflow-x:auto;padding:0;background:transparent}
+.nw-landlord-nav a{display:inline-flex;align-items:center;gap:8px;position:relative;padding:10px 2px 13px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);font-size:14px;font-weight:600;white-space:nowrap;text-decoration:none;background:transparent}
+.nw-landlord-nav a.selected{color:var(--blue);border-bottom-color:var(--blue);background:transparent}
+.nw-landlord-nav a:hover{color:var(--ink)}
+.nw-landlord-nav a:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.nw-request-count{font-size:11px;line-height:1;padding:4px 6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--surface)}
+@media(max-width:480px){.nw-tabs.nw-landlord-nav{gap:17px}.nw-landlord-nav a{font-size:13px}}

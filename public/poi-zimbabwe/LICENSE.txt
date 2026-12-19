@@ -1,0 +1,5 @@
+© OpenStreetMap contributors
+Data under ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/copyright
+Source: https://download.geofabrik.de/africa/zimbabwe-latest.osm.pbf
+The JSON tiles and manifest are the downloadable derived database.

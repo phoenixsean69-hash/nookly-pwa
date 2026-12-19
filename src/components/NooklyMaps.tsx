@@ -1,3 +1,4 @@
+// NOOKLY_ZIM_POI_V1
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Compass, Layers, ListFilter, LocateFixed, MapPin, Navigation, RefreshCw, Search, X } from 'lucide-react';
@@ -5,7 +6,8 @@ import type { Map as LeafletMap, LayerGroup as LeafletLayerGroup, TileLayer as L
 import 'leaflet/dist/leaflet.css';
 import type { Property } from '../types';
 import { distanceKm, distanceText, directionsUrl, openMapsUrl, propertyCoordinates, type Coordinates } from '../lib/geo';
-import { loadPois, POI_CATEGORIES, type Poi, type PoiCategory } from '../lib/poi';
+// NOOKLY_NEARBY_MEDIA_V3
+import { loadPoisResult, readCachedPois, POI_CATEGORIES, type Poi, type PoiCategory, type PoiResult } from '../lib/poi';
 import { imageOf, priceOf } from '../lib/housing';
 
 export type MapPoint = { id: string; title: string; coordinates: Coordinates; kind: 'home'|'poi'|'self'; category?: PoiCategory; price?: number };
@@ -168,7 +170,7 @@ export function MapBrowsePage({properties,loading=false}: {properties:Property[]
         {selected&&<div className="nookly-map-active-card"><span><strong>{nameOf(selected)}</strong><small>{selected.address||'Address not provided'}</small></span><Link className="btn btn-small" to={`/properties/${encodeURIComponent(selected.$id)}`}>Details <ArrowRight size={15}/></Link></div>}
       </div>
     </div>
-    <p className="nookly-map-data-note">Map locations depend on coordinates submitted by landlords and may be approximate. Map tiles and nearby-place information require internet access.</p>
+    <p className="nookly-map-data-note">Map locations depend on coordinates submitted by landlords and may be approximate. Map imagery requires internet; saved amenities can work offline.</p>
   </div>;
 }
 
@@ -178,35 +180,44 @@ export function PropertyLocationPanel({property}: {property:Property}) {
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [pois,setPois]=useState<Poi[]>([]);
+  const [poiResult,setPoiResult]=useState<PoiResult|null>(null);
   const [enabled,setEnabled]=useState<PoiCategory[]>(POI_CATEGORIES.map(c=>c.id));
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const requestId=useRef(0);
-  const reload=useCallback(async()=>{
+  const reload=useCallback(async(force=false)=>{
     if(!coordinates)return;
     const request=++requestId.current;
+    const cached=readCachedPois(coordinates,2);
+    if(cached){setPois(cached.items);setPoiResult(cached);}
     setLoading(true);setError('');
-    try{const loaded=await loadPois(coordinates,2);if(request===requestId.current)setPois(loaded)}
+    try{const loaded=await loadPoisResult(coordinates,2,force);if(request===requestId.current){setPois(loaded.items);setPoiResult(loaded);}}
     catch(e){if(request===requestId.current)setError(e instanceof Error?e.message:'Nearby places unavailable.')}
     finally{if(request===requestId.current)setLoading(false)}
   },[coordinates?.latitude,coordinates?.longitude]);
-  useEffect(()=>{setExpanded(false);setPois([]);setError('');setSelectedId(null);return()=>{requestId.current++}},[property.$id]);
+  useEffect(()=>{
+    setExpanded(false);setPois([]);setPoiResult(null);setLoading(false);setError('');setSelectedId(null);
+    if(coordinates){const cached=readCachedPois(coordinates,2);if(cached){setPois(cached.items);setPoiResult(cached);}}
+    const timer=window.setTimeout(()=>void reload(),700);
+    return()=>{window.clearTimeout(timer);requestId.current++};
+  },[property.$id,coordinates?.latitude,coordinates?.longitude,reload]);
   const displayed=useMemo(()=>pois.filter(p=>enabled.includes(p.category)),[pois,enabled]);
   const selected=displayed.find(p=>p.id===selectedId)||null;
   const points=useMemo<MapPoint[]>(()=>coordinates?[
     {id:'home',title:nameOf(property),coordinates,kind:'home' as const},
-    ...displayed.map(p=>({id:p.id,title:p.name,coordinates:p.coordinates,kind:'poi' as const,category:p.category})),
-  ]:[],[property.$id,coordinates?.latitude,coordinates?.longitude,displayed]);
+    ...(expanded?displayed:[]).map(p=>({id:p.id,title:p.name,coordinates:p.coordinates,kind:'poi' as const,category:p.category})),
+  ]:[],[property.$id,coordinates?.latitude,coordinates?.longitude,displayed,expanded]);
   return <section className="detail-block nookly-property-location">
     <div className="nookly-map-detail-heading"><div><span className="section-kicker">LOCATION</span><h2>Where you'll live</h2><p>{property.address||'Property address has not been provided.'}</p></div>{coordinates&&<Link to={`/map?property=${encodeURIComponent(property.$id)}`} className="btn outline-btn btn-small"><Compass size={16}/> Full map</Link>}</div>
     {coordinates? <>
       <div className="nookly-property-map"><MapCanvas embedded points={points} selectedId={selected?.id||'home'} onSelect={setSelectedId} zoom={15}/></div>
       <div className="nookly-map-detail-actions"><a href={openMapsUrl(coordinates)} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> Open in Maps</a><a href={`https://www.google.com/maps/dir/?api=1&destination=${coordinates.latitude}%2C${coordinates.longitude}`} target="_blank" rel="noopener noreferrer"><Navigation size={16}/> Get directions</a></div>
-      <button type="button" className="nookly-amenities-trigger" onClick={()=>{if(!expanded&&pois.length===0&&!loading)void reload();setExpanded(v=>!v)}} aria-expanded={expanded}><Layers size={18}/><span><strong>Nearby amenities</strong><small>Schools, colleges, hospitals, shopping, public transport and more · within 2 km</small></span><span>{expanded?'−':'+'}</span></button>
+      <button type="button" className="nookly-amenities-trigger" onClick={()=>{if(!expanded&&!poiResult&&!loading&&!error)void reload();setExpanded(v=>!v)}} aria-expanded={expanded}><Layers size={18}/><span><strong>Nearby amenities</strong><small>Schools, colleges, hospitals, shopping, public transport and more · within 2 km</small></span><span>{expanded?'−':'+'}</span></button>
       {expanded&&<div className="nookly-amenities-content">
         <div className="nookly-amenity-categories" aria-label="Nearby-place map layers">{POI_CATEGORIES.map(cat=>{const selected=enabled.includes(cat.id);const count=pois.filter(p=>p.category===cat.id).length;return <button key={cat.id} type="button" className={selected?'active':''} onClick={()=>setEnabled(old=>selected?old.filter(x=>x!==cat.id):[...old,cat.id])} aria-pressed={selected}><span>{cat.glyph}</span>{cat.label}{pois.length>0&&<b>{count}</b>}</button>})}</div>
-        {loading&&<p className="nookly-map-notice" role="status">Finding nearby mapped places…</p>}
-        {error&&<p className="nookly-map-notice" role="alert">{error} <button type="button" onClick={()=>void reload()}><RefreshCw size={14}/> Retry</button></p>}
-        {!loading&&!error&&(displayed.length?<><p className="nookly-map-data-note">{displayed.length} mapped places found. Distances are straight-line, not travel distances.</p><div className="nookly-amenities-list">{displayed.slice(0,24).map(p=>{const cat=POI_CATEGORIES.find(c=>c.id===p.category)!;return <button type="button" onClick={()=>setSelectedId(p.id)} className={selectedId===p.id?'active':''} key={p.id}><span className="nookly-poi-badge" style={{backgroundColor:cat.color}}>{cat.glyph}</span><span><strong>{p.name}</strong><small>{cat.label}</small></span><b>{distanceText(p.distanceKm)}</b></button>})}</div>{selected&&<div className="nookly-poi-selected"><strong>{selected.name}</strong><span>{distanceText(selected.distanceKm)} straight-line away</span><a href={directionsUrl(coordinates,selected.coordinates)} target="_blank" rel="noopener noreferrer">Route from property <Navigation size={14}/></a></div>}</>:<p className="nookly-map-notice">No mapped places in the selected layers within 2 km.</p>)}
+        {loading&&<p className="nookly-map-notice" role="status">{poiResult?'Checking local dataset…':'Loading Zimbabwe amenities…'}</p>}
+        {poiResult&&<p className="nookly-map-data-note" role="status">{poiResult.source==='stale'?'Saved dataset; refresh unavailable':'Zimbabwe amenities dataset'} · Snapshot {new Date(poiResult.savedAt).toLocaleDateString('en-ZW')} · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors (ODbL)</a> · <button type="button" className="btn outline-btn btn-small" disabled={loading} onClick={()=>void reload(true)}><RefreshCw size={14}/> Refresh</button></p>}
+        {error&&<p className="nookly-map-notice" role="alert">{error} <button type="button" onClick={()=>void reload(true)}><RefreshCw size={14}/> Retry</button></p>}
+        {poiResult&&(displayed.length?<><p className="nookly-map-data-note">{displayed.length} mapped places found. Distances are straight-line, not travel distances.</p><div className="nookly-amenities-list">{displayed.slice(0,24).map(p=>{const cat=POI_CATEGORIES.find(c=>c.id===p.category)!;return <button type="button" onClick={()=>setSelectedId(p.id)} className={selectedId===p.id?'active':''} key={p.id}><span className="nookly-poi-badge" style={{backgroundColor:cat.color}}>{cat.glyph}</span><span><strong>{p.name}</strong><small>{cat.label}</small></span><b>{distanceText(p.distanceKm)}</b></button>})}</div>{selected&&<div className="nookly-poi-selected"><strong>{selected.name}</strong><span>{distanceText(selected.distanceKm)} straight-line away</span><a href={directionsUrl(coordinates,selected.coordinates)} target="_blank" rel="noopener noreferrer">Route from property <Navigation size={14}/></a></div>}</>:<p className="nookly-map-notice">No matching places in this dataset within 2 km. Other places may exist but may not be mapped.</p>)}
       </div>}
     </> : <p className="nookly-map-notice">This property hasn't supplied valid latitude and longitude yet, so we won't guess its exact position. Ask the landlord to add a map pin.</p>}
   </section>;

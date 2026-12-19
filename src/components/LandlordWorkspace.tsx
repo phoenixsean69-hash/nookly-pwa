@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 // nookly-listing-parity-v1
 import PropertyLocationEditor from './PropertyLocationEditor';
+// NOOKLY_NEARBY_MEDIA_V3
 import { validateVerificationMedia } from '../lib/verificationMedia';
+import { fitVerificationVideo } from '../lib/videoFit';
 import { ArrowLeft, Building2, Check, CheckCircle2, ImagePlus, Plus, RefreshCw, Send, Trash2, X, Eye, Heart, Star, CalendarClock } from 'lucide-react';
 import { databases, Query, requireSetting, settings } from '../lib/appwrite';
 import { asNumber, createListing, deleteListing, editListing, listLandlordRequests, listingData, messageOf, setListingAvailable, updateRentalRequest, uploadListingImage, uploadListingVideo, validateListing, type ListingDraft, type RentalRequest } from '../lib/propertyWorkflows';
@@ -60,12 +62,15 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       }
       if(prepared.latitude===null||prepared.longitude===null)throw new Error('Confirm the property location on the map.');
       await validateVerificationMedia(photos,videos,prepared,!existing);
+      // Finish all local compression before uploading any new media.
+      const fittedVideos:(File|null)[]=[...videos];
+      for(let i=0;i<videos.length;i++){const original=videos[i];if(original){setStage(`Preparing video ${i+1}…`);fittedVideos[i]=await fitVerificationVideo(original,m=>setStage(`Video ${i+1}: ${m}`));}}
       const saved={...prepared};
       for(let i=0;i<photos.length;i++)if(photos[i]){
         setStage(`Uploading photo ${i+1}…`);
         saved[photoFields[i]]=await uploadListingImage(user,photos[i]!);
       }
-      for(let i=0;i<videos.length;i++)if(videos[i]){setStage(`Uploading video ${i+1}…`);saved[videoFields[i]]=await uploadListingVideo(user,videos[i]!);}
+      for(let i=0;i<videos.length;i++)if(videos[i]){setStage(`Uploading video ${i+1}…`);saved[videoFields[i]]=await uploadListingVideo(user,fittedVideos[i]!);}
       setStage(existing?'Updating listing…':roomMode?'Saving property draft…':'Publishing listing…');
       if(roomMode){
         const property=await createPrivateRoomListing(user,saved,draftId);
@@ -97,7 +102,7 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
     </div>
     {roomMode&&<NewPropertyRooms categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>}
     <h3>Photos</h3><p className="nw-small">Up to three JPG, PNG or WebP photos, 5 MB each. Uploaded images use your existing Appwrite storage bucket.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
-    <h3>Property verification videos (required)</h3><p className="nw-small">Add videos that verify the pictures you uploaded. Exactly 2 or 3 videos are required, each 90 seconds or shorter and under 25 MB. Upload actual footage of the property, not a photo slideshow.</p>
+    <h3>Property verification videos (required)</h3><p className="nw-small">Add videos that verify the pictures you uploaded. Exactly 2 or 3 videos are required, each 90 seconds or shorter. Videos at or above 25 MB are compressed automatically before upload. Keep this tab open during compression. Upload actual footage of the property, not a photo slideshow.</p>
     <div className="nw-photo-grid">{videoFields.map((field,i)=><label key={field}><span>Video {i+1}</span>{draft[field]&&!videos[i]&&<video controls preload="metadata" src={draft[field]} style={{width:'100%',maxHeight:120}}/>}<input type="file" accept="video/mp4,video/webm" onChange={e=>setVideos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{videos[i]&&<small>{videos[i]?.name}</small>}</label>)}</div>
     </fieldset>
     {created&&<p className="nw-alert">Property saved as a paused draft. If inventory setup failed, retry below or open Manage rooms. Do not create another property.</p>}

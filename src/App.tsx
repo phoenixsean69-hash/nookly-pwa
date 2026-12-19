@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { useLiveBridge, useLiveRevision } from './lib/liveEvents';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BedDouble, Bookmark, CalendarDays, Check, ChevronDown, ChevronRight, Eye, FileText, Footprints, Heart, House, KeyRound, MapPin, Menu, RefreshCw, Search, SlidersHorizontal, Star, UserRound, UsersRound, Wifi, WifiOff, X } from 'lucide-react';
 import { getPwaAccountId, loadSession, signOut } from './lib/auth';
 import { SignInPage, SignUpPage } from './components/AuthPages';
@@ -61,6 +62,120 @@ function Brand() {
   </Link>;
 }
 
+// NOOKLY_NAVIGATION_N01C
+function AccountQuickMenu({
+  state,
+  header = false
+}: {
+  state: AppState;
+  header?: boolean;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const location = useLocation();
+
+  const close = () => {
+    if (ref.current) ref.current.open = false;
+  };
+
+  useEffect(() => {
+    if (ref.current) ref.current.open = false;
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (
+        ref.current &&
+        event.target instanceof Node &&
+        !ref.current.contains(event.target)
+      ) {
+        ref.current.open = false;
+      }
+    };
+
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && ref.current?.open) {
+        ref.current.open = false;
+        ref.current.querySelector('summary')?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+
+  return (
+    <details
+      ref={ref}
+      className={`nookly-account-menu ${
+        header ? 'nookly-header-menu' : ''
+      }`}
+    >
+      <summary
+        className={header ? 'nookly-menu-trigger' : 'greeting-link'}
+        aria-label="Account and additional navigation"
+      >
+        {header ? <Menu size={21}/> : <UserRound size={20}/>}
+      </summary>
+
+      <nav
+        className="nookly-account-dropdown"
+        aria-label="Additional navigation"
+      >
+        {state.user ? (
+          <Link to="/account" onClick={close}>
+            <UserRound size={18}/>
+            <span>My Profile</span>
+          </Link>
+        ) : (
+          <Link to="/sign-in" onClick={close}>
+            <UserRound size={18}/>
+            <span>Sign in</span>
+          </Link>
+        )}
+
+        {canMatch(state.user) && (
+          <Link to="/match" onClick={close}>
+            <UsersRound size={18}/>
+            <span>Roommate Match</span>
+          </Link>
+        )}
+
+        {isTenant(state.user) && (
+          <Link to="/my-requests" onClick={close}>
+            <CalendarDays size={18}/>
+            <span>My Requests</span>
+          </Link>
+        )}
+
+        {state.user ? (
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              void state.onLogout().catch(
+                err => window.alert(errorMessage(err))
+              );
+            }}
+          >
+            <ArrowRight size={18}/>
+            <span>Sign out</span>
+          </button>
+        ) : (
+          <Link to="/sign-up" onClick={close}>
+            <KeyRound size={18}/>
+            <span>Create account</span>
+          </Link>
+        )}
+      </nav>
+    </details>
+  );
+}
+
 function BottomNav({ state }: { state: AppState }) {
   const landlord = isLandlord(state.user);
   return <nav className={landlord ? "mobile-tabs nd-landlord-tabs" : "mobile-tabs"} aria-label="Primary navigation">
@@ -69,16 +184,16 @@ function BottomNav({ state }: { state: AppState }) {
       <NavLink to="/explore"><Search size={21}/><span>Explore</span></NavLink>
       <NavLink to="/map"><MapPin size={21}/><span>Map</span></NavLink>
       <NavLink to="/saved"><Heart size={21}/><span>Favorites</span></NavLink>
-      {canMatch(state.user)&&<NavLink to="/match"><UsersRound size={21}/><span>Match</span></NavLink>}
     </> : null}
-    <NavLink to="/account"><UserRound size={21}/><span>Profile</span></NavLink>
+    {!canBrowse(state.user) && <NavLink to="/account"><UserRound size={21}/><span>Profile</span></NavLink>}
   </nav>;
 }
 
 function Shell({ children, state }: { children: React.ReactNode; state: AppState }) {
+  const isHomePage = useLocation().pathname === '/' && canBrowse(state.user);
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
-  return <div className="app-shell">
+  return <div className={`app-shell ${isHomePage ? "nookly-home-shell" : ""}`}>
     <header className="topbar"><div className="container topbar-inner">
       <Brand />
       <nav className={`navlinks ${menu ? 'mobile-open' : ''}`} aria-label="Main navigation">
@@ -105,6 +220,7 @@ function Shell({ children, state }: { children: React.ReactNode; state: AppState
           <Link className="user-name" to="/account">{state.user.name?.split(' ')[0]}</Link>
           <button className="subtle-btn signout" onClick={() => { void state.onLogout().catch(err => window.alert(errorMessage(err))); }}>Sign out</button>
         </div> : <button className="btn btn-small" onClick={() => navigate('/sign-in')}><UserRound size={16}/> Sign in</button>}
+        {canBrowse(state.user) && !isHomePage && <AccountQuickMenu state={state} header/>}
         <button className="hamburger" aria-label="Toggle navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X/> : <Menu/>}</button>
       </div>
     </div></header>
@@ -204,7 +320,7 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
       <div className="container greeting-inner"><div className="greeting-identity">
         <Link to={state.user ? '/account' : '/sign-in'} className="greeting-avatar" aria-label="Open your profile">{state.user?.avatar && /^https?:\/\//.test(state.user.avatar) ? <img src={state.user.avatar} alt=""/> : <UserRound size={26}/>}</Link>
         <div><small>{greeting}</small><strong>{state.user?.name || 'Welcome to Nookly'}</strong></div>
-      </div><Link to="/account" className="greeting-link" aria-label="View account"><UserRound size={20}/></Link></div>
+      </div><AccountQuickMenu state={state}/></div>
     </section>}
     <div className={`container native-discovery ${isHome ? 'home-mode' : 'explore-mode'}`}>
       {isHome ? <>
@@ -263,6 +379,7 @@ function Account({ state }: { state: AppState }) {
 }
 function Detail({ state }: { state: AppState }) {
   const { id } = useParams();
+  const liveRevision = useLiveRevision('properties', id);
   const [property, setProperty] = useState<Property | null>(null);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState('');
@@ -274,6 +391,22 @@ function Detail({ state }: { state: AppState }) {
     void loadProperty(state.accountId,id).then(result => {if (active) {setProperty(result.property);setCached(result.fromCache)}}).catch(error => {if (active) setFailure(errorMessage(error))}).finally(() => {if (active) setLoading(false)});
     return () => {active=false};
   }, [id, state.accountId, state.online]);
+  useEffect(() => {
+    if (!liveRevision || !id || !state.online) return;
+
+    let active = true;
+
+    void loadProperty(state.accountId, id).then(result => {
+      if (!active) return;
+      setProperty(result.property);
+      setCached(result.fromCache);
+    }).catch(error => {
+      if (active) setFailure(errorMessage(error));
+    });
+
+    return () => { active = false; };
+  }, [liveRevision, id, state.accountId, state.online]);
+
   if (loading) return <div className="container page-inner"><p>Loading property details…</p></div>;
   if (!property) return <div className="container page-inner"><Empty title="Property unavailable" desc={failure || 'This property is not in your saved offline data.'} action={<Link className="btn" to="/">Back to Explore</Link>}/></div>;
   const landlordPreview = isLandlord(state.user);
@@ -339,6 +472,7 @@ function AppContent(){
   const importSavedGuestFavorites=async()=>{if(accountId==='guest')throw new Error('Sign in to import favorites.');const imported=await importGuestFavorites(accountId);setGuestFavorites(0);if(imported){setFavorites(await getFavorites(accountId));setPendingFavorites((await getPendingFavorites(accountId)).length);if(online){const result=await synchronizeFavorites(accountId);setPendingFavorites(result.pending);setFavorites(await getFavorites(accountId));if(result.error)throw new Error(`Favorites saved locally, but server sync is pending: ${result.error}`)}}return imported;};
   const onLogout=async()=>{await signOut();setUser(null);setFavorites([]);setProperties([]);setUserOffline(false);setSessionError('')};
   const state:AppState={user,userOffline,online,accountId,properties,loading,loadError,fromCache,cachedAt,favorites,pendingFavorites,guestFavorites,importGuestFavorites:importSavedGuestFavorites,refresh:()=>canBrowse(user)?refresh(true):Promise.resolve(),toggleFavorite,onLogin:setUser,onLogout};
+  useLiveBridge(sessionReady && online && !userOffline, accountId);
   if(!sessionReady)return <div className="startup"><Brand/><div className="pulse"/><p>Preparing your Nookly home...</p></div>;
   return <Shell state={state}>{missingCoreSettings().length>0&&<div className="container config-warning"><strong>Appwrite setup needed:</strong> {missingCoreSettings().join(', ')}. Add these values to <code>.env</code> and restart the dev server.</div>}{sessionError&&<div className="container config-warning">Session check: {sessionError}</div>}
     <Routes><Route path="/" element={canBrowse(user)?<Explore state={state} mode="home"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/explore" element={canBrowse(user)?<Explore state={state} mode="explore"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/map" element={canBrowse(user)?<MapBrowsePage properties={state.properties} loading={state.loading}/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/saved" element={canBrowse(user)?<Saved state={state}/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/my-requests" element={isTenant(user)?<MyRequests user={state.user} online={state.online}/>:!user?<SignInRequired title="Your rental requests" desc="Sign in to see your applications." returnTo="/my-requests"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/account" element={<Account state={state}/>} /><Route path="/properties/:id" element={canBrowse(user)||isLandlord(user)?<Detail state={state}/>:<Navigate to="/account" replace/>} /><Route path="/sign-in" element={<SignInPage user={state.user} online={state.online} onLogin={state.onLogin}/>} /><Route path="/sign-up" element={<SignUpPage user={state.user} online={state.online} onLogin={state.onLogin}/>} /><Route path="/match" element={canMatch(user)?<RoommateMatch user={state.user} online={state.online}/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/landlord/home" element={isLandlord(user)?<LandlordDashboard key={user!.accountId} user={user} online={online}/>:!user?<SignInRequired title="Landlord dashboard" desc="Sign in with a landlord account." returnTo="/landlord/home"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/landlord" element={isLandlord(user)?<Landlord state={state}/>:!user?<SignInRequired title="Landlord workspace" desc="Sign in with a landlord account." returnTo="/landlord"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/landlord/requests" element={isLandlord(user)?<Landlord state={state}/>:!user?<SignInRequired title="Landlord requests" desc="Sign in with a landlord account." returnTo="/landlord/requests"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="*" element={<div className="container page-inner"><Empty title="Page not found" desc="This page isn't available in Nookly Accommodation Web." action={<Link className="btn" to="/">Return home</Link>}/></div>}/></Routes>

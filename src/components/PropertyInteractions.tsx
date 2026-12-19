@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../lib/liveEvents';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, CheckCircle2, Heart, Mail, MessageSquare, Phone, Send, Star, Users, Eye } from 'lucide-react';
@@ -8,6 +9,10 @@ import { isTenant } from '../lib/userModes';
 
 export function PropertyEngagement({property,user,online}:{property:Property;user:NooklyUser|null;online:boolean}){
   const [current,setCurrent]=useState(property);
+  const liveRevision = useLiveRevision(
+    'likes,properties',
+    property.$id
+  );
   const [liked,setLiked]=useState(false);
   const [likes,setLikes]=useState(asNumber(property.likes));
   const [savingLike,setSavingLike]=useState(false);
@@ -21,13 +26,22 @@ export function PropertyEngagement({property,user,online}:{property:Property;use
   const alreadyReviewed=Boolean(user&&reviews.some(x=>x.userId===user.accountId || x.reviewerId===user.accountId));
   const own=Boolean(user&&(property.creatorId===user.accountId || property.creatorId===user.$id));
 
-  useEffect(()=>{setCurrent(property);setLikes(asNumber(property.likes));setLiked(false);setNotice('');setError('');},[property.$id,property.reviews,property.likes]);
+  useEffect(()=>{
+    setCurrent(property);
+    setLikes(asNumber(property.likes));
+  },[property]);
+
+  useEffect(()=>{
+    setLiked(false);
+    setNotice('');
+    setError('');
+  },[property.$id,user?.accountId]);
   useEffect(()=>{if(!online)return;let active=true;
     void countLikes(property.$id).then(n=>{if(active)setLikes(n)}).catch(()=>{});
     if(user&&isTenant(user)&&!own)void likedByMe(user,property.$id).then(v=>{if(active)setLiked(v)}).catch(()=>{});
     return ()=>{active=false};
-  },[property.$id,user?.accountId,online]);
-  useEffect(()=>{if(online&&(!user||isTenant(user)))void recordPropertyView(property.$id,user,property.creatorId);},[property.$id,user?.accountId,online]);
+  },[property.$id,user?.accountId,online,liveRevision,property.likes]);
+  useEffect(()=>{if(online&&(!user||isTenant(user)))void recordPropertyView(property.$id,user,property.creatorId);},[property.$id,user?.accountId,online,liveRevision,property.likes]);
 
   const like=async()=>{
     if(!user||!isTenant(user)||own||!online)return;

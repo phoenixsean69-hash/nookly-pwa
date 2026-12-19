@@ -24,7 +24,7 @@ export const missingCoreSettings = () => ([
   ['VITE_APPWRITE_PROPERTIES_COLLECTION_ID', settings.propertiesCollectionId],
 ] as const).filter(([, value]) => !value).map(([name]) => name);
 
-const client = new Client();
+export const client = new Client();
 if (settings.endpoint && settings.projectId) {
   client.setEndpoint(settings.endpoint).setProject(settings.projectId);
 }

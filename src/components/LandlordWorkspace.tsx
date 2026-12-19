@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../lib/liveEvents';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 // nookly-listing-parity-v1
@@ -130,7 +131,15 @@ export default function LandlordWorkspace({user,online,refresh}:{user:NooklyUser
       try{setRequests(await listLandlordRequests(user,owned))}catch(e){setRequests([]);setError('Listings loaded, but rental requests could not be read: '+messageOf(e))}
     }catch(e){setError(messageOf(e))}finally{setLoading(false)}
   },[user?.accountId,user?.userMode,online]);
+  const liveRevision = useLiveRevision('requests,properties');
+
   useEffect(()=>{void load()},[load]);
+
+  useEffect(()=>{
+    if(liveRevision && mode === 'overview' && !busyId){
+      void load();
+    }
+  },[liveRevision,load,mode,busyId]);
   if(!user)return <section className="container page-inner"><h1>Landlord workspace</h1><Link className="btn" to="/sign-in?returnTo=%2Flandlord">Sign in as a landlord</Link></section>;
   if(user.userMode!=='landlord')return <section className="container page-inner"><h1>Landlord access only</h1><p>Sign in with a landlord account to manage listings.</p></section>;
   const act=async(id:string,fn:()=>Promise<unknown>,success:string)=>{setBusyId(id);setError('');setNotice('');try{await fn();setNotice(success);await load();await refresh()}catch(e){setError(messageOf(e))}finally{setBusyId('')}};

@@ -81,3 +81,21 @@ nav.mobile-tabs > a {
 .nw-landlord-nav a:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .nw-request-count{font-size:11px;line-height:1;padding:4px 6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--surface)}
 @media(max-width:480px){.nw-tabs.nw-landlord-nav{gap:17px}.nw-landlord-nav a{font-size:13px}}
+
+
+/* NOOKLY_N25_WHATSAPP */
+.nw-enquiry{gap:14px;min-width:0}
+.nw-enquiry .nw-owner{display:grid;gap:12px;padding:14px;min-width:0}
+.nw-enquiry .nw-owner p{margin:0;overflow-wrap:anywhere}
+.nw-contact-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px;align-items:stretch}
+.nw-contact-actions>.btn{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;min-height:44px;padding:10px 6px;margin:0;box-sizing:border-box;font-size:12px;line-height:1.2;white-space:nowrap;text-decoration:none}
+.nw-contact-actions>.btn svg{flex:none}
+.nw-enquiry .nw-request-form{display:grid;grid-template-columns:minmax(0,1fr);gap:15px;width:100%;min-width:0;box-sizing:border-box;padding:14px;margin:0;align-items:start}
+.nw-enquiry .nw-request-form>label{display:grid;gap:7px;margin:0;min-width:0;font-size:13px;line-height:1.4}
+.nw-enquiry .nw-request-form :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;margin:0;font-size:16px;line-height:1.4;padding:12px;min-height:46px}
+.nw-enquiry .nw-request-form textarea{min-height:110px}
+.nw-enquiry .nw-request-form .nw-small{margin:0;line-height:1.5}
+.nw-enquiry .nw-request-form>label.nw-whatsapp-choice{display:flex;align-items:center;gap:10px;font-weight:600;min-height:36px}
+.nw-enquiry .nw-request-form .nw-whatsapp-choice input{width:20px;height:20px;min-height:0;padding:0;flex:none;accent-color:var(--blue)}
+.nw-enquiry .nw-request-form>button[type=submit]{min-height:48px;white-space:normal;line-height:1.4;margin:0}
+.nw-request-saved{display:grid;gap:8px;padding:12px 0}.nw-request-saved p{margin:0}

@@ -1,11 +1,12 @@
 import { isBoardingType } from '../lib/propertyOnboarding';
+import { whatsappNumber, rentalWhatsAppUrl, saveRentalHandoff } from '../lib/rentalWhatsApp';
 import { InlineNotice } from './feedback/InlineNotice';
 import { useLiveRevision } from '../lib/liveEvents';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, CheckCircle2, Heart, Mail, MessageSquare, Phone, Send, Star, Users, Eye } from 'lucide-react';
 import { databases, Query, requireSetting, settings } from '../lib/appwrite';
-import { isFixedMonthlyRent, advertisedMonthlyRent, asNumber, countLikes, likedByMe, messageOf, postReview, readReviews, recordPropertyView, submitRentalRequest, summarizeReviews, togglePropertyLike, type RequestDraft } from '../lib/propertyWorkflows';
+import { isFixedMonthlyRent, advertisedMonthlyRent, asNumber, countLikes, likedByMe, messageOf, postReview, readReviews, recordPropertyView, submitRentalRequest, summarizeReviews, togglePropertyLike, type RequestDraft, type RentalRequest } from '../lib/propertyWorkflows';
 import type { NooklyUser, Property } from '../types';
 import { isTenant } from '../lib/userModes';
 
@@ -78,6 +79,10 @@ export function PropertyEngagement({property,user,online}:{property:Property;use
 
 export function PropertyEnquiry({property,user,online}:{property:Property;user:NooklyUser|null;online:boolean}){
   const [open,setOpen]=useState(false);
+  const [whatsappMode,setWhatsappMode]=useState(false);
+  const [savedRequest,setSavedRequest]=useState<RentalRequest|null>(null);
+  const submitting=useRef(false);
+  const formRef=useRef<HTMLFormElement>(null);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
@@ -101,19 +106,51 @@ export function PropertyEnquiry({property,user,online}:{property:Property;user:N
     })();return()=>{active=false};
   },[property.$id,property.creatorId,user?.accountId,online,own]);
   const unavailable=property.isAvailable===false||(asNumber(property.totalSlots)>0&&asNumber(property.availableSlots)<=0);
-  const submit=async(e:FormEvent)=>{e.preventDefault();if(!user||!isTenant(user)||own||!online||unavailable)return;setBusy(true);setError('');setNotice('');
-    try{await submitRentalRequest(
-      user,
-      property.$id,
-      fixedRent?{...draft,proposedPrice:currentRent}:draft
-    );setNotice('Your rental request was saved. Follow its progress in My Requests.');setOpen(false);}catch(err){setError(messageOf(err,'request'))}finally{setBusy(false)}
+  const canWhatsApp=Boolean(whatsappNumber(contacts.phone));
+  const savedWhatsApp=savedRequest?rentalWhatsAppUrl(contacts.phone,savedRequest,isBoardingType(property.type)):null;
+  const openForm=(viaWhatsApp:boolean)=>{
+    if(busy||!online||unavailable||savedRequest)return;
+    setWhatsappMode(viaWhatsApp);
+    setOpen(true);
+    requestAnimationFrame(()=>formRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}));
+  };
+  const submit=async(e:FormEvent)=>{
+    e.preventDefault();
+    if(!user||!isTenant(user)||own||!online||unavailable||savedRequest||submitting.current)return;
+    const viaWhatsApp=whatsappMode;
+    if(viaWhatsApp&&!canWhatsApp){setError('A WhatsApp contact number is unavailable. Send your request in Nookly instead.');return;}
+    submitting.current=true;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const result=await saveRentalHandoff(
+        ()=>submitRentalRequest(user,property.$id,fixedRent?{...draft,proposedPrice:currentRent}:draft),
+        contacts.phone,isBoardingType(property.type)
+      );
+      setSavedRequest(result.request);
+      setNotice(viaWhatsApp?'Your rental request is saved. Review and send the message in WhatsApp.':'Your rental request was saved. Follow its progress in My Requests.');
+      setOpen(false);
+      // Same-tab navigation avoids opening a popup after an asynchronous write.
+      // A separate WhatsApp failure must never be reported as a failed request.
+      if(viaWhatsApp&&result.whatsappUrl){
+        try{window.location.assign(result.whatsappUrl);}
+        catch{setNotice('Your rental request is saved. Use the WhatsApp link below to continue.');}
+      }
+    }catch(err){setError(messageOf(err,'request'));}
+    finally{setBusy(false);submitting.current=false;}
   };
   if(user&&!isTenant(user))return <p className="booking-note">Rental requests are available to tenant accounts.</p>;
   return <div className="nw-enquiry">
     {unavailable&&<p className="nw-alert">This listing is currently marked unavailable. Contact the landlord to confirm future vacancies.</p>}
-    {user && !own && (contacts.phone||contacts.email)&&<div className="nw-owner"><p className="nw-small">Contact listed property owner{contacts.name?` · ${contacts.name}`:''}</p><div className="nw-inline-actions">{contacts.phone&&<a href={`tel:${contacts.phone.replace(/[^0-9+]/g,'')}`} className="btn outline-btn"><Phone size={15}/>Call</a>}{contacts.email&&<a href={`mailto:${encodeURIComponent(contacts.email)}?subject=${encodeURIComponent('Nookly enquiry: '+(property.propertyName||'Property'))}`} className="btn outline-btn"><Mail size={15}/>Email</a>}</div></div>}
-    {!user?<><p className="booking-note">Browse freely. Sign in to contact the owner and submit a rental request.</p><Link className="btn btn-wide" to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}><Send size={17}/> Sign in to enquire</Link></>:own?<p className="booking-note">This is your listing. Manage rental applications in your landlord workspace.</p>:<><button className="btn btn-wide" disabled={!online||unavailable} onClick={()=>setOpen(x=>!x)} type="button"><MessageSquare size={17}/>{open?'Close form':'Request to rent / arrange viewing'}</button>
-    {open&&<form className="nw-request-form" onSubmit={e=>void submit(e)}><label>{fixedRent?'Monthly rent (USD)':isBoardingType(property.type)?'Proposed monthly rent per person (USD)':'Your monthly rental offer (USD)'}
+    {user && !own && (contacts.phone||contacts.email)&&<div className="nw-owner">
+      <p className="nw-small">Property owner{contacts.name?' - '+contacts.name:''}</p>
+      <div className="nw-contact-actions">
+        {contacts.phone&&<a href={`tel:${contacts.phone.replace(/[^0-9+]/g,'')}`} className="btn outline-btn"><Phone size={16}/>Call</a>}
+        {contacts.email&&<a href={`mailto:${encodeURIComponent(contacts.email)}?subject=${encodeURIComponent('Nookly enquiry: '+(property.propertyName||'Property'))}`} className="btn outline-btn"><Mail size={16}/>Email</a>}
+        {canWhatsApp&&(savedWhatsApp?<a href={savedWhatsApp} className="btn outline-btn"><MessageSquare size={16}/>WhatsApp</a>:<button type="button" className="btn outline-btn" disabled={!online||unavailable||busy||!!savedRequest} onClick={()=>openForm(true)}><MessageSquare size={16}/>WhatsApp</button>)}
+      </div>
+    </div>}
+    {!user?<><p className="booking-note">Browse freely. Sign in to contact the owner and submit a rental request.</p><Link className="btn btn-wide" to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}><Send size={17}/> Sign in to enquire</Link></>:own?<p className="booking-note">This is your listing. Manage rental applications in your landlord workspace.</p>:<>{!savedRequest&&<button className="btn btn-wide" disabled={!online||unavailable||busy} onClick={()=>{if(open)setOpen(false);else openForm(false);}} type="button"><MessageSquare size={17}/>{open?'Close form':'Request to rent / arrange viewing'}</button>}
+    {open&&!savedRequest&&<form ref={formRef} className="nw-request-form" onSubmit={e=>void submit(e)}><label>{fixedRent?'Monthly rent (USD)':isBoardingType(property.type)?'Proposed monthly rent per person (USD)':'Your monthly rental offer (USD)'}
     <input
       type="number"
       min={fixedRent?currentRent:Math.max(1,asNumber(property.priceThreshold))}
@@ -123,7 +160,10 @@ export function PropertyEnquiry({property,user,online}:{property:Property;user:N
       onChange={e=>setDraft(x=>({...x,proposedPrice:Number(e.target.value)}))}
     />
   </label>
-  {fixedRent?<p className="nw-small">Fixed rent.</p>:null}<label>Preferred move-in date<input type="date" value={draft.moveInDate} onChange={e=>setDraft(x=>({...x,moveInDate:e.target.value}))}/></label><label>Lease duration<select value={draft.leaseDuration} onChange={e=>setDraft(x=>({...x,leaseDuration:e.target.value}))}><option value="">Not decided</option><option value="1 month">1 month</option><option value="3 months">3 months</option><option value="6 months">6 months</option><option value="12 months">12 months</option><option value="Flexible">Flexible</option></select></label><label>Message to landlord<textarea minLength={10} maxLength={1500} required value={draft.message} onChange={e=>setDraft(x=>({...x,message:e.target.value}))} placeholder="Introduce yourself, ask about viewing times, and confirm deposits or house rules"/></label><button type="submit" className="btn" disabled={busy||!online}>{busy?'Sending…':'Send rental request'}<ArrowRight size={16}/></button></form>}
+  {fixedRent?<p className="nw-small">Fixed rent.</p>:null}<label>Preferred move-in date<input type="date" value={draft.moveInDate} onChange={e=>setDraft(x=>({...x,moveInDate:e.target.value}))}/></label><label>Lease duration<select value={draft.leaseDuration} onChange={e=>setDraft(x=>({...x,leaseDuration:e.target.value}))}><option value="">Not decided</option><option value="1 month">1 month</option><option value="3 months">3 months</option><option value="6 months">6 months</option><option value="12 months">12 months</option><option value="Flexible">Flexible</option></select></label><label>Message to landlord<textarea minLength={10} maxLength={1500} required value={draft.message} onChange={e=>setDraft(x=>({...x,message:e.target.value}))} placeholder="Introduce yourself, ask about viewing times, and confirm deposits or house rules"/></label>{canWhatsApp&&<label className="nw-whatsapp-choice"><input type="checkbox" checked={whatsappMode} disabled={busy} onChange={e=>setWhatsappMode(e.target.checked)}/> Also send via WhatsApp</label>}
+    {whatsappMode&&<p className="nw-small">Your request will be saved in Nookly first. WhatsApp opens with these details so you can review and tap Send.</p>}
+    <button type="submit" className="btn" disabled={busy||!online||unavailable}>{busy?'Saving request...':whatsappMode?'Save & open WhatsApp':'Send rental request'}<ArrowRight size={16}/></button></form>}
+    {savedRequest&&<div className="nw-request-saved"><strong>Rental request saved</strong><p className="nw-small">Your landlord can view it in Nookly.</p>{savedWhatsApp&&<a href={savedWhatsApp} className="btn outline-btn">Open WhatsApp</a>}</div>}
     <Link className="nw-small nw-my-requests" to="/my-requests"><CalendarDays size={14}/> My rental requests</Link></>}
     {notice&&<InlineNotice tone="success">{notice}</InlineNotice>}
     {error&&<InlineNotice tone="error">{error}</InlineNotice>}

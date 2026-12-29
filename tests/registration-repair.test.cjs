@@ -145,6 +145,7 @@ function harness(options = {}) {
         reportError(){}
       };
       if (id === './avatarUpload') return {
+        isSupportedPhoto:load('avatarUpload.ts',{}).isSupportedPhoto,
         prepareAvatar:async()=>({
           name:'profile.jpg',
           type:'image/jpeg'
@@ -268,7 +269,7 @@ test('avatar normalization produces a JPEG and limits dimensions', async()=>{
   }
 
   const helper = load('avatarUpload.ts', {
-    File,
+    File, Blob,
     Image:ImageStub,
     URL:{
       createObjectURL:()=> 'blob:test',

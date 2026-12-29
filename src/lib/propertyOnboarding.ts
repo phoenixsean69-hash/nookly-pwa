@@ -1,4 +1,5 @@
 import type { ListingDraft } from './propertyWorkflows';
+import { isSupportedPhoto } from './avatarUpload';
 
 export const propertyTypes=['Boarding','House','Apartment','Cottage','Duplex','Studio','Luxury'] as const;
 export type PropertyType=typeof propertyTypes[number];
@@ -75,7 +76,7 @@ export function validatePropertyStep(step:number,input:Input):string|null{
     case 5:
       if(!photos.some(Boolean))return 'Upload at least one property photo.';
       if(photos.filter(Boolean).length>3||videos.filter(Boolean).length>3)return 'Add up to three photos and three videos.';
-      if(photos.some(f=>f&&(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<=0||f.size>5*1024*1024)))return 'Choose JPG, PNG or WebP photos up to 5 MB each.';
+      if(photos.some(f=>f&&(!isSupportedPhoto(f))))return 'Choose JPG, JFIF, PNG or WebP photos up to 5 MB each.';
       if(videos.some(f=>f&&!['video/mp4','video/webm'].includes(f.type)))return 'Choose MP4 or WebM videos.';
       break;
     case 6:

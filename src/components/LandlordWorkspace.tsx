@@ -8,6 +8,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PropertyLocationEditor from './PropertyLocationEditor';
 // NOOKLY_NEARBY_MEDIA_V3
 import { validateVerificationMedia } from '../lib/verificationMedia';
+import { preparePropertyPhoto, photoAccept } from '../lib/avatarUpload';
 import { fitVerificationVideo } from '../lib/videoFit';
 import { ArrowLeft, Building2, Check, CheckCircle2, ImagePlus, Plus, RefreshCw, Send, Trash2, X, Eye, Heart, Star, CalendarClock } from 'lucide-react';
 import { databases, Query, requireSetting, settings } from '../lib/appwrite';
@@ -86,6 +87,8 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
     const prepared:ListingDraft=roomMode?{...draft,price:Math.min(...categories.map(x=>x.monthlyRentCents))/100,priceThreshold:0,bedrooms:plan.rooms,roomFor:0,totalSlots:0,availableSlots:0,isAvailable:false}:protectedEdit?{...draft,isAvailable:false}:existing?draft:normalizeNewProperty(draft);
     try{validateListing(prepared)}catch(err){setError(messageOf(err,'listingWrite'));return;}
     setBusy(true);
+    let failureStage='property';
+    let photoIndex=0;
     try{
       if(roomMode&&created){
         setStage('Checking saved draft…');
@@ -96,15 +99,26 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       }
       if(prepared.latitude===null||prepared.longitude===null)throw new Error('Confirm the property location on the map.');
       await validateVerificationMedia(photos,videos,prepared,!existing);
+      // Decode and normalize all photos before sending any media.
+      const preparedPhotos:(File|null)[]=[...photos];
+      for(let i=0;i<photos.length;i++){
+        const original=photos[i];if(!original)continue;
+        photoIndex=i+1;failureStage='photo-prepare';setStage('Preparing photo '+photoIndex+'...');
+        preparedPhotos[i]=await preparePropertyPhoto(original);
+      }
+      failureStage='video-prepare';
       // Finish all local compression before uploading any new media.
       const fittedVideos:(File|null)[]=[...videos];
       for(let i=0;i<videos.length;i++){const original=videos[i];if(original){setStage(`Preparing video ${i+1}…`);fittedVideos[i]=await fitVerificationVideo(original,m=>setStage(`Video ${i+1}: ${m}`));}}
       const saved={...prepared};
       for(let i=0;i<photos.length;i++)if(photos[i]){
         setStage(`Uploading photo ${i+1}…`);
-        saved[photoFields[i]]=await uploadListingImage(user,photos[i]!);
+        photoIndex=i+1;failureStage='photo-upload';
+        saved[photoFields[i]]=await uploadListingImage(user,preparedPhotos[i]!);
       }
+      failureStage='video-upload';
       for(let i=0;i<videos.length;i++)if(videos[i]){setStage(`Uploading video ${i+1}…`);saved[videoFields[i]]=await uploadListingVideo(user,fittedVideos[i]!);}
+      failureStage='property';
       setStage(existing?'Updating listing…':roomMode?'Saving property draft…':'Publishing listing…');
       if(roomMode){
         const property=await createPrivateRoomListing(user,saved,draftId);
@@ -117,7 +131,13 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       }
       if(existing)await editListing(user,existing.$id,saved);else await createListing(user,saved);
       await onSaved();onExit();
-    }catch(err){setError(messageOf(err,'listingWrite'))}finally{setBusy(false);setStage('')}
+    }catch(err){
+      const status=Number((err as {code?:unknown})?.code);
+      console.warn('[NOOKLY LISTING]',{stage:failureStage,status:Number.isInteger(status)?status:0});
+      if(failureStage==='photo-prepare')setError('Photo '+photoIndex+' could not be opened or prepared. Choose another image.');
+      else if(failureStage==='photo-upload')setError('Photo '+photoIndex+' could not be uploaded. Check your connection and try again. Your property details were not saved in this attempt.');
+      else setError(messageOf(err,'listingWrite'));
+    }finally{setBusy(false);setStage('')}
   };
   const numberInput=(label:string,field:keyof ListingDraft,min=0)=><label>{label}<input type="number" min={min} step={1} value={String(draft[field]??'')} onChange={e=>update(field,Math.max(0,Number(e.target.value)))} /></label>;
   const countInput=(label:string,field:'bedrooms'|'bathrooms')=><div className="nw-adaptive-count"><label htmlFor={'nw-count-'+field}>{label}</label><div className="nw-adaptive-stepper"><button type="button" aria-label={'Decrease '+label.toLowerCase()} disabled={draft[field]<=0} onClick={()=>update(field,Math.max(0,draft[field]-1))}>−</button><input id={'nw-count-'+field} type="number" min={0} step={1} value={draft[field]} onChange={e=>update(field,e.target.value===''?0:Number(e.target.value))}/><button type="button" aria-label={'Increase '+label.toLowerCase()} onClick={()=>update(field,draft[field]+1)}>+</button></div></div>;
@@ -171,7 +191,7 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       <FacilityEditor propertyType={draft.type} value={draft.facilities} onChange={v=>update('facilities',v)}/>
 <label>{policy.boarding?'Curfew / rules':'Property rules (optional)'}<input value={draft.curfew} onChange={e=>update('curfew',e.target.value)} placeholder="Optional"/></label></div>)}
       {page(4,<>{roomMode?<NewPropertyRooms phase="pricing" categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label>Monthly rent for the entire {policy.noun} (USD)<input required type="number" min="1" value={draft.price||''} onChange={e=>update('price',Number(e.target.value))}/></label>}{numberInput('Minimum monthly rental offer (USD, optional)','priceThreshold')}</div>}</>)}
-      {page(5,<div className="nw-onboarding-media"><h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
+      {page(5,<div className="nw-onboarding-media"><h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, JFIF, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept={photoAccept} onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
     <h3>Property videos (optional)</h3><p className="nw-small">You may add up to three videos of your property. Each video must be 90 seconds or shorter. Videos at or above 25 MB are compressed automatically before upload. Keep this tab open during compression. Upload actual footage of the property, not a photo slideshow.</p>
     <div className="nw-photo-grid">{videoFields.map((field,i)=><label key={field}><span>Video {i+1}</span>{draft[field]&&!videos[i]&&<video controls preload="metadata" src={draft[field]} style={{width:'100%',maxHeight:120}}/>}<input type="file" accept="video/mp4,video/webm" onChange={e=>setVideos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{videos[i]&&<small>{videos[i]?.name}</small>}</label>)}</div></div>)}
       {page(6,<div className="nw-onboarding-review">
@@ -204,7 +224,7 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       {!inventoryManaged&&<label className="nw-wide nw-checkbox"><input type="checkbox" checked={draft.isAvailable} onChange={e=>update('isAvailable',e.target.checked)}/> Publish as available{draft.totalSlots>0&&draft.availableSlots===0?' (will be marked full)':''}</label>}{protectedEdit&&<p className="nw-wide nw-small">This property must remain paused.</p>}
     </div>
     {roomMode&&<NewPropertyRooms categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>}
-    <h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
+    <h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, JFIF, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept={photoAccept} onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
     <h3>Property videos (optional)</h3><p className="nw-small">You may add up to three videos of your property. Each video must be 90 seconds or shorter. Videos at or above 25 MB are compressed automatically before upload. Keep this tab open during compression. Upload actual footage of the property, not a photo slideshow.</p>
     <div className="nw-photo-grid">{videoFields.map((field,i)=><label key={field}><span>Video {i+1}</span>{draft[field]&&!videos[i]&&<video controls preload="metadata" src={draft[field]} style={{width:'100%',maxHeight:120}}/>}<input type="file" accept="video/mp4,video/webm" onChange={e=>setVideos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{videos[i]&&<small>{videos[i]?.name}</small>}</label>)}</div>
     </fieldset>

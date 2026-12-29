@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const file=path.resolve(__dirname,'../src/lib/propertyOnboarding.ts');const m={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:m,exports:m.exports});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:m,exports:m.exports,require(id){if(id!=='./avatarUpload')throw Error('Unexpected import '+id);const helper={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/lib/avatarUpload.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:helper,exports:helper.exports});return helper.exports;}});
 const p=m.exports;
 const draft={type:'House',propertyName:'House',description:'Complete property description',bedrooms:3,bathrooms:2,area:0,roomFor:4,totalSlots:8,availableSlots:5,price:300,priceThreshold:200,facilities:'Wi-Fi',latitude:-17,longitude:31,address:'Actual address',isAvailable:true};
 test('seven property policies have distinct headings and relevant bedroom fields',()=>{assert.equal(p.propertyTypes.length,7);assert.equal(new Set(p.propertyTypes.map(t=>p.propertyPolicy(t).title)).size,7);for(const t of p.propertyTypes)assert.equal(p.propertyPolicy(t).bedrooms,!['Boarding','Studio'].includes(t));});

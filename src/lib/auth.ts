@@ -1,5 +1,5 @@
 import { NooklyError, reportError } from './errors';
-import { prepareAvatar } from './avatarUpload';
+import { prepareAvatar, isSupportedPhoto } from './avatarUpload';
 import { account, databases, ID, Query, requireSetting, settings, storage } from './appwrite';
 import { getCachedProfile, setCachedProfile } from './offline';
 import type { NooklyUser, TenantType } from '../types';
@@ -153,7 +153,7 @@ function validateRegistration(input: RegisterInput): void {
   }
   if (input.password.length < 8) throw new Error('Password must have at least 8 characters.');
   if (input.password !== input.confirmPassword) throw new Error('Passwords do not match.');
-  if (input.avatarFile && (!['image/jpeg','image/png','image/webp'].includes(input.avatarFile.type) || input.avatarFile.size > 5 * 1024 * 1024)) {
+  if (input.avatarFile && !isSupportedPhoto(input.avatarFile)) {
     throw new Error('Choose a photo (JPG, PNG or WebP) smaller than 5 MB.');
   }
 }

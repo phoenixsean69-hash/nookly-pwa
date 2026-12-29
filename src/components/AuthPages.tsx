@@ -7,6 +7,7 @@ import {
   RefreshCcw, School, Search, ShieldCheck, UserRound, UsersRound,
 } from 'lucide-react';
 import { createAccount, repairAccount, signIn, type RegisterInput, type RegisterResult } from '../lib/auth';
+import { photoAccept } from '../lib/avatarUpload';
 import { errorMessage } from '../lib/appwrite';
 import { listRegisteredSchools, type RegisteredInstitution } from '../lib/institutions';
 import type { NooklyUser, TenantType } from '../types';
@@ -190,8 +191,8 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
             {avatarPreview ? <img src={avatarPreview} alt="Selected profile photo"/> : form.name ? <span>{form.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</span> : <Camera size={25}/>}
             <span className="nookly-avatar-camera"><Camera size={13}/></span>
           </label>
-          <input id="nookly-avatar" type="file" accept="image/jpeg,image/png,image/webp" className="nookly-visually-hidden" onChange={e=>update('avatarFile',e.target.files?.[0]||null)}/>
-          <div><strong>Profile photo <small>(optional)</small></strong><p>JPG, PNG or WebP, up to 5 MB.</p></div>
+          <input id="nookly-avatar" type="file" accept={photoAccept} className="nookly-visually-hidden" onChange={e=>update('avatarFile',e.target.files?.[0]||null)}/>
+          <div><strong>Profile photo <small>(optional)</small></strong><p>JPG, JFIF, PNG or WebP, up to 5 MB.</p></div>
           {form.avatarFile && <button type="button" className="nookly-text-btn" onClick={()=>update('avatarFile',null)}>Remove</button>}
         </div>
         <div className="nookly-form-two">

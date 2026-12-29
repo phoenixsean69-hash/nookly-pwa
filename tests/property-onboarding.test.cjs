@@ -1,7 +1,7 @@
  'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');const ts=require('typescript');
 const file=path.join(__dirname,'../src/lib/propertyOnboarding.ts');const moduleBox={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:moduleBox,exports:moduleBox.exports});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:moduleBox,exports:moduleBox.exports,require(id){if(id!=='./avatarUpload')throw Error('Unexpected import '+id);const helper={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/lib/avatarUpload.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:helper,exports:helper.exports});return helper.exports;}});
 const {validatePropertyStep:v,propertySteps}=moduleBox.exports;
 const draft={propertyName:'Property name',type:'House',latitude:-17,longitude:31,address:'Actual address',description:'A suitable accommodation description.',area:0,bathrooms:1,bedrooms:1,roomFor:2,totalSlots:0,availableSlots:0,price:50,priceThreshold:0};
 const photo={type:'image/jpeg',size:100};const base={draft,roomMode:false,confirmed:false,photos:[photo,null,null],videos:[null,null,null],roomLayoutError:null,roomPriceError:null};

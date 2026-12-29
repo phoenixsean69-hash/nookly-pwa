@@ -34,8 +34,8 @@ export async function loadProperties(accountId: string, force = false): Promise<
   const cached = await getCachedProperties(accountId);
   if (!force && isFresh(cached)) return { items: sortedResidential(cached!.items), fromCache: true, savedAt: cached!.savedAt };
   if (!navigator.onLine) {
-    if (cached) return { items: sortedResidential(cached.items), fromCache: true, savedAt: cached.savedAt, warning: 'Offline — showing saved listings.' };
-    return { items: [], fromCache: true, warning: 'No offline listings saved yet. Open Nookly while online first.' };
+    if (cached) return { items: sortedResidential(cached.items), fromCache: true, savedAt: cached.savedAt, warning: 'You’re offline. Showing previously loaded properties.' };
+    return { items: [], fromCache: true, warning: 'No properties are saved for offline browsing yet. Connect to the internet to explore.' };
   }
   try {
     const docs: Property[] = [];
@@ -49,7 +49,7 @@ export async function loadProperties(accountId: string, force = false): Promise<
     try { await saveCachedProperties(accountId, docs); } catch { /* Browsing must still work when IndexedDB is unavailable. */ }
     return { items: sortedResidential(docs), fromCache: false, savedAt: Date.now() };
   } catch (error) {
-    if (cached) return { items: sortedResidential(cached.items), fromCache: true, savedAt: cached.savedAt, warning: 'Could not refresh listings. Showing the last saved copy.' };
+    if (cached) return { items: sortedResidential(cached.items), fromCache: true, savedAt: cached.savedAt, warning: 'We couldn’t check for new listings. You’re viewing previously loaded properties.' };
     throw error;
   }
 }

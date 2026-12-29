@@ -1,3 +1,4 @@
+import { InlineNotice } from './feedback/InlineNotice';
 import { useEffect,useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, Eye, Heart, Star, ClipboardList, BedDouble, Plus, RefreshCw, ChevronRight, House, Clock, ArrowRight } from 'lucide-react';
@@ -49,10 +50,10 @@ export default function LandlordDashboard({user,online}:{user:NooklyUser|null;on
             }
             requests=[...unique.values()];
           }
-        }catch(e){requests=null;warning='Application totals are unavailable: '+messageOf(e);}
+        }catch(e){requests=null;warning='Rental application totals are temporarily unavailable.';}
         await assertSession(owner);
         if(active)setSnapshot({accountId:owner.accountId,data:{properties,requests,warning}});
-      }catch(e){if(active){setSnapshot(null);setError(messageOf(e));}}
+      }catch(e){if(active){setSnapshot(null);setError(messageOf(e,'dashboard'));}}
       finally{if(active)setLoading(false);}
     })();
     return()=>{active=false;};
@@ -64,7 +65,7 @@ export default function LandlordDashboard({user,online}:{user:NooklyUser|null;on
     <div className="nd-heading"><div><span className="section-kicker">YOUR NOOKLY BUSINESS</span><h1>Business overview</h1><p>Welcome, {user.name?.split(' ')[0]||'landlord'}.</p></div><button className="btn outline-btn" type="button" disabled={loading||!online} onClick={()=>setRevision(x=>x+1)}><RefreshCw size={16}/>Refresh</button></div>
     <div className="nd-actions"><Link className="btn" to="/landlord?action=new"><Plus size={17}/>Add property</Link><Link className="btn outline-btn" to="/landlord">My properties <ArrowRight size={16}/></Link></div>
     {!online&&<p className="nw-alert" role="status">Offline. {data?'Showing the last loaded figures from this session.':'Connect to load your business data.'}</p>}
-    {error&&<p className="nw-alert nw-error" role="alert">{error}</p>}
+    {error&&<InlineNotice tone="error">{error}</InlineNotice>}
     {data?.warning&&<p className="nw-alert" role="status">{data.warning}</p>}
     {loading&&<p className="muted" role="status">{data?'Refreshing business data…':'Loading your business data…'}</p>}
     {stats&&<>

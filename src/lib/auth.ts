@@ -1,3 +1,4 @@
+import { NooklyError, reportError } from './errors';
 import { account, databases, ID, Query, requireSetting, settings, storage } from './appwrite';
 import { getCachedProfile, setCachedProfile } from './offline';
 import type { NooklyUser, TenantType } from '../types';
@@ -18,7 +19,7 @@ function forgetPwaAccount(): void {
 }
 const errorCode = (error: unknown) => Number((error as { code?: unknown } | null)?.code);
 const isUnauthenticated = (error: unknown) => [401, 403].includes(errorCode(error));
-const readableError = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 
 /** Appwrite's users.avatar attribute is a URL, so an empty string is invalid.
  * Use the same Appwrite initials service as the mobile application.
@@ -203,7 +204,7 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
     // If session creation fails, auth account may exist. Do not create duplicates.
     try { await account.createEmailPasswordSession({ email, password: input.password }); }
     catch (error) {
-      throw new Error(`Your Appwrite account was created, but sign-in failed: ${readableError(error)}. Please use Sign in; do not register again.`);
+      reportError('register','unknown'); throw new NooklyError('Your account has been created. Please sign in to continue; don’t register again.');
     }
   }
 
@@ -222,18 +223,18 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
   } catch (error) {
     // Keep the new session (we know this PWA created it), so an administrator
     // can recover the profile. Don't delete a user's account or claim rollback.
-    throw new Error(mode === 'repair'
-      ? `Your login is valid, but Nookly could not finish your profile: ${readableError(error)}. Do not create another account.`
-      : `Your login account was created, but its Nookly profile could not be saved: ${readableError(error)}. Do not sign up again. Choose Finish existing registration to repair your profile.`);
+    reportError('register','unknown'); throw new NooklyError(mode === 'repair'
+      ? 'We couldn’t finish setting up your profile. Please try again without creating another account.'
+      : 'Your account has been created, but your profile is incomplete. Choose Finish existing registration to continue.');
   }
 
   rememberPwaAccount(auth.$id);
   try { await setCachedProfile(auth.$id, userDoc); } catch { /* Optional. */ }
   const warnings: string[] = [];
   const createSupportingDoc = async (collectionId: string, label: string, data: Record<string, unknown>) => {
-    if (!collectionId) { warnings.push(`${label}: collection ID is not configured.`); return; }
+    if (!collectionId) { reportError('register','configuration'); warnings.push('Some account setup details are incomplete. Contact Nookly support if a feature is unavailable.'); return; }
     try { await databases.createDocument({ databaseId: settings.databaseId, collectionId, documentId: ID.unique(), data }); }
-    catch (error) { warnings.push(`${label}: ${readableError(error)}`); }
+    catch (error) { reportError('register','unknown'); warnings.push('Some account setup details could not be saved. Contact Nookly support if a feature is unavailable.'); }
   };
 
   if (input.userMode === 'tenant') {
@@ -256,7 +257,7 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
 
   // Profile photo is optional and runs only once the account has a session.
   if (input.avatarFile) {
-    if (!settings.bucketId) warnings.push('Profile photo was not uploaded: add VITE_APPWRITE_BUCKET_ID to .env.');
+    if (!settings.bucketId) warnings.push('Your account is ready, but your profile photo couldn’t be uploaded.');
     else {
       try {
         const uploaded = await storage.createFile({
@@ -269,12 +270,12 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
         });
         userDoc = saved as unknown as NooklyUser;
       } catch (error) {
-        warnings.push(`Profile photo: ${readableError(error)}. Your account was created with its default initials avatar.`);
+        reportError('register','unknown'); warnings.push('Your account is ready, but your profile photo couldn’t be uploaded. Your initials will be shown instead.');
       }
     }
   }
   try { await setCachedProfile(auth.$id, userDoc); } catch { /* Optional cache. */ }
-  return { user: userDoc, warnings };
+  return { user: userDoc, warnings: [...new Set(warnings)] };
 }
 
 /** Recover a partially created account without making a second auth account. */

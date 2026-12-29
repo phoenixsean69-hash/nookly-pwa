@@ -32,7 +32,7 @@ function harness(config={}){
   const out=ts.transpileModule(fs.readFileSync(filename,'utf8'),{fileName:filename,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const module={exports:{}};
   const localStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};
-  const context={module,exports:module.exports,require:(id)=>{if(id==='appwrite')return {Permission:{read:v=>'read:'+v,update:v=>'update:'+v},Role:{user:id=>'user:'+id}};if(id==='./appwrite')return appwrite;if(id==='./auth')return {getPwaAccountId:()=>config.marker||'tenant01'};throw Error('Unknown import: '+id)},navigator:{onLine:true},localStorage,Date,URL,Number,JSON,console,Error,Set,Map,String};
+  const context={module,exports:module.exports,require:(id)=>{if(id==='appwrite')return {Permission:{read:v=>'read:'+v,update:v=>'update:'+v},Role:{user:id=>'user:'+id}};if(id==='./appwrite')return appwrite;if(id==='./auth')return {getPwaAccountId:()=>config.marker||'tenant01'};if(id==='./errors')return require('./load-nookly-errors.cjs');throw Error('Unknown import: '+id)},navigator:{onLine:true},localStorage,Date,URL,Number,JSON,console,Error,Set,Map,String};
   vm.runInNewContext(out,context,{filename});
   return {...module.exports,ops,stored,appwrite};
 }

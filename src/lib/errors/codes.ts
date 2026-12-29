@@ -1,0 +1,3 @@
+export type ErrorContext = 'general'|'signIn'|'register'|'session'|'signOut'|'properties'|'property'|'favorite'|'importFavorites'|'likesRead'|'like'|'review'|'request'|'requests'|'requestUpdate'|'listingRead'|'listingWrite'|'dashboard'|'roomsRead'|'roomsWrite'|'roomSetup'|'map'|'amenities'|'matchRead'|'matchSearch'|'matchWrite'|'matchVisibility';
+export type ErrorCode = 'validation'|'offline'|'network'|'timeout'|'credentials'|'existingAccount'|'session'|'forbidden'|'notFound'|'conflict'|'tooLarge'|'rateLimit'|'unavailable'|'configuration'|'storage'|'unknown';
+export class NooklyError extends Error { constructor(public readonly userText:string){super(userText);this.name='NooklyError';} }

@@ -1,3 +1,4 @@
+import { InlineNotice } from './feedback/InlineNotice';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -25,14 +26,7 @@ function resolveReturnTo(search: string): string {
 function nextPage(user: NooklyUser, returnTo: string): string {
   return afterLogin(user, returnTo);
 }
-function authError(error: unknown): string {
-  const code = Number((error as { code?: unknown } | null)?.code);
-  const type = String((error as { type?: string } | null)?.type || '');
-  if (code === 429) return 'Too many attempts. Please try again later.';
-  if (type.includes('user_invalid_credentials')) return 'Incorrect email or password. Please try again.';
-  if (type.includes('user_already_exists')) return 'This email is already registered. Sign in instead.';
-  return errorMessage(error);
-}
+function authError(error: unknown, context: 'signIn'|'register' = 'signIn'): string { return errorMessage(error, context); }
 function AuthVisual({ registration = false }: { registration?: boolean }) {
   return <aside className="nookly-auth-photo" aria-label="Nookly accommodation">
     <div className="nookly-auth-photo-cover">
@@ -94,7 +88,7 @@ export function SignInPage({ online, onLogin, user }: AuthProps) {
       <form className="nookly-auth-form" onSubmit={submit}>
         <label className="nookly-auth-field"><span>Email address</span><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
         <PasswordInput label="Password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={setPassword}/>
-        {error && <div className="nookly-auth-error" role="alert">{error}</div>}
+        {error && <InlineNotice tone="error">{error}</InlineNotice>}
         <button type="submit" className="btn nookly-auth-primary" disabled={busy||!online}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={18}/></button>
       </form>
       <p className="nookly-auth-switch">New to Nookly? <Link to={`/sign-up${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`}>Create an account</Link></p>
@@ -141,7 +135,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
     setSchoolsBusy(true); setSchoolsError('');
     try { setSchools(await listRegisteredSchools()); setSchoolsLoaded(true); }
     catch (caught) {
-      setSchoolsError(`Couldn't load registered institutions: ${authError(caught)}. You can still choose Other and enter your institution's name.`);
+      setSchoolsError('We couldn’t load the list of institutions. Try again or enter yours manually by choosing Other.');
       setSchoolsLoaded(false);
     } finally { setSchoolsBusy(false); }
   };
@@ -157,8 +151,8 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
   },[schools,schoolQuery]);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); setError('');
-    if (!online) { setError('Registration requires an internet connection.'); return; }
-    if (form.password !== form.confirmPassword) { setError('Passwords do not match.'); return; }
+    if (!online) { setError('Connect to the internet to create your account.'); return; }
+    if (form.password !== form.confirmPassword) { setError('Your passwords don’t match. Please check them.'); return; }
     if (form.userMode==='tenant' && form.tenantType==='student' &&
       (form.institutionNotListed ? !form.schoolLocation?.trim() : !form.organizationId)) {
       setError(form.institutionNotListed ? 'Enter the name of your institution.' : 'Select your institution or choose Other.'); return;
@@ -168,7 +162,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
       const registered = await (recoverMode ? repairAccount(form) : createAccount(form));
       onLogin(registered.user);
       setResult(registered);
-    } catch (caught) { setError(authError(caught)); }
+    } catch (caught) { setError(authError(caught, 'register')); }
     finally { setBusy(false); }
   };
   if (user && !result) return <main className="nookly-auth-already"><CheckCircle2 size={34}/><h1>You're already signed in</h1><p>Sign out first to register another account.</p><Link to="/account" className="btn">Your account <ArrowRight size={17}/></Link></main>;
@@ -244,7 +238,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
           <PasswordInput label="Password" placeholder="At least 8 characters" autoComplete="new-password" minLength={8} value={form.password} onChange={value=>update('password',value)}/>
           <PasswordInput label="Confirm password" placeholder="Repeat your password" autoComplete="new-password" minLength={8} value={form.confirmPassword} onChange={value=>update('confirmPassword',value)}/>
         </div>
-        {error && <div className="nookly-auth-error" role="alert">{error}</div>}
+        {error && <InlineNotice tone="error">{error}</InlineNotice>}
         <button type="submit" className="btn nookly-auth-primary" disabled={busy || !online || (form.userMode==='tenant'&&form.tenantType==='student'&&
           (form.institutionNotListed ? !form.schoolLocation?.trim() : !form.organizationId))}>{busy ? (recoverMode ? 'Finishing your profile…' : 'Creating your account…') : (recoverMode ? 'Finish registration' : 'Create account')} <ArrowRight size={18}/></button>
         {!online && <p className="nookly-auth-notice" role="status">Connect to the internet before registering.</p>}

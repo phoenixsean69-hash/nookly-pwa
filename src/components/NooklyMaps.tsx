@@ -1,3 +1,5 @@
+import { InlineNotice } from './feedback/InlineNotice';
+import { humanizeError } from '../lib/errors';
 // NOOKLY_ZIM_POI_V1
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -51,7 +53,7 @@ function MapCanvas({points,selectedId,onSelect,zoom=14,embedded=false}: {points:
       layerGroup.current=L.layerGroup().addTo(instance);
       setReady(true);
       window.setTimeout(()=>{if(alive)instance.invalidateSize()},100);
-    }).catch(()=>{if(alive)setMapError('Map engine could not load. Check your connection and refresh.')});
+    }).catch(()=>{if(alive)setMapError('We couldn’t load the map. Check your connection and try again.')});
     return ()=>{alive=false;map.current?.remove();map.current=null;layerGroup.current=null;leaflet.current=null;setReady(false)};
     // Create the Leaflet instance only once per mounted map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,7 +105,7 @@ function MapCanvas({points,selectedId,onSelect,zoom=14,embedded=false}: {points:
 
   return <div className="nookly-map-canvas">
     <div ref={element} style={embedded?{touchAction:interactive?'none':'pan-y'}:undefined} className="nookly-map-leaflet" aria-label="Interactive accommodation map" role="application"/>
-    {mapError&&<p className="nookly-map-error" role="alert">{mapError}</p>}
+    {mapError&&<InlineNotice tone="error">{mapError}</InlineNotice>}
     <div className="nookly-map-basemap" role="group" aria-label="Map controls">
       {embedded&&<button type="button" className={moveMap?'active':''} aria-pressed={moveMap} onClick={()=>setMoveMap(v=>!v)}>{moveMap?'Done':'Move map'}</button>}
       <button type="button" className={mapMode==='street'?'active':''} onClick={()=>setMapMode('street')} aria-pressed={mapMode==='street'}>Street</button>
@@ -191,7 +193,7 @@ export function PropertyLocationPanel({property}: {property:Property}) {
     if(cached){setPois(cached.items);setPoiResult(cached);}
     setLoading(true);setError('');
     try{const loaded=await loadPoisResult(coordinates,2,force);if(request===requestId.current){setPois(loaded.items);setPoiResult(loaded);}}
-    catch(e){if(request===requestId.current)setError(e instanceof Error?e.message:'Nearby places unavailable.')}
+    catch(e){if(request===requestId.current)setError(humanizeError(e,'amenities'))}
     finally{if(request===requestId.current)setLoading(false)}
   },[coordinates?.latitude,coordinates?.longitude]);
   useEffect(()=>{

@@ -1,3 +1,5 @@
+import { NooklyError, reportError } from './lib/errors';
+import { notify } from './components/feedback/NotificationProvider';
 import { useLiveBridge, useLiveRevision } from './lib/liveEvents';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -158,7 +160,7 @@ function AccountQuickMenu({
             onClick={() => {
               close();
               void state.onLogout().catch(
-                err => window.alert(errorMessage(err))
+                err => notify(errorMessage(err,'signOut'),'error')
               );
             }}
           >
@@ -218,14 +220,14 @@ function Shell({ children, state }: { children: React.ReactNode; state: AppState
             {state.user.avatar && /^https?:\/\//.test(state.user.avatar) ? <img src={state.user.avatar} alt=""/> : <span>{state.user.name?.charAt(0)?.toUpperCase() || 'N'}</span>}
           </Link>
           <Link className="user-name" to="/account">{state.user.name?.split(' ')[0]}</Link>
-          <button className="subtle-btn signout" onClick={() => { void state.onLogout().catch(err => window.alert(errorMessage(err))); }}>Sign out</button>
+          <button className="subtle-btn signout" onClick={() => { void state.onLogout().catch(err => notify(errorMessage(err,'signOut'),'error')); }}>Sign out</button>
         </div> : <button className="btn btn-small" onClick={() => navigate('/sign-in')}><UserRound size={16}/> Sign in</button>}
         {canBrowse(state.user) && !isHomePage && <AccountQuickMenu state={state} header/>}
         <button className="hamburger" aria-label="Toggle navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X/> : <Menu/>}</button>
       </div>
     </div></header>
     {!state.online && <div className="network-notice" role="status"><WifiOff size={16}/> You're offline. Saved property information remains available; changes that need the internet may be delayed.</div>}
-    {state.userOffline && <div className="network-notice" role="status">Viewing a saved account profile offline. Your Appwrite session will be checked when you reconnect.</div>}
+    {state.userOffline && <div className="network-notice" role="status">You’re viewing your saved account profile. We’ll verify your sign-in when you reconnect.</div>}
     <main>{children}</main>
     <footer className="site-footer"><div className="container footer-inner"><span>© {new Date().getFullYear()} Nookly · Find your place.</span><span>Nookly Accommodation</span></div></footer>
     <BottomNav state={state}/>
@@ -352,7 +354,7 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
       </>}
       <div className="native-chips" role="group" aria-label="Property types">{RESIDENTIAL_TYPES.map(type => <button key={type} onClick={()=>setCategory(type)} className={category === type?'active':''}>{type === 'Boarding'?'Boarding House':type}</button>)}</div>
       <div className="native-section-heading recommended-heading"><div><h2>{isHome ? 'Recommended' : student ? 'Student accommodation' : 'All accommodation'}</h2><p>{isHome ? 'Ranked housing from Nookly' : 'Search and filter Nookly accommodation'}</p></div><Link to="/map" className="native-refresh"><MapPin size={17}/> View map</Link><button className="native-refresh" disabled={!state.online || state.loading} onClick={()=>void state.refresh()} aria-label="Refresh properties"><RefreshCw size={18} className={state.loading?'spinning':''}/><span>Refresh</span></button></div>
-      {(state.fromCache || state.loadError) && <div className={`status-line ${state.loadError && !state.properties.length ? 'status-error' : ''}`} role="status">{state.fromCache && <><Bookmark size={16}/> Showing cached properties</>}</div>}
+      {(state.fromCache || state.loadError) && <div className={`status-line ${state.loadError && !state.properties.length ? 'status-error' : ''}`} role="status">{state.fromCache && <><Bookmark size={16}/> Showing previously loaded properties</>}{state.loadError&&state.properties.length>0&&<span>{state.loadError}</span>}</div>}
       <div className="mobile-result-count">{state.loading&&!state.properties.length?'Loading accommodation…':`${visible.length} propert${visible.length===1?'y':'ies'} found`}</div>
       {state.loading && !state.properties.length ? <div className="card-grid">{Array.from({length:6},(_,i)=><div className="card-skeleton" key={i}/>)}</div>
         : visible.length ? <div className="card-grid">{visible.map(property=><PropertyCard key={property.$id} property={property} state={state}/>)}</div>
@@ -375,7 +377,7 @@ function SignInRequired({ title, desc, returnTo }: { title: string; desc: string
 function Account({ state }: { state: AppState }) {
   if (!state.user) return <SignInRequired title="Your Nookly profile" desc="You can explore and save accommodation as a guest. Sign in to access your personal profile." returnTo="/account" />;
   const user = state.user;
-  return <section className="container page-inner profile-page"><div className="account-profile-card"><div className="profile-avatar">{user.avatar && /^https?:\/\//.test(user.avatar)?<img src={user.avatar} alt=""/>:user.name.charAt(0).toUpperCase()}</div><div><span className="section-kicker">YOUR NOOKLY ACCOUNT</span><h1>{user.name}</h1><p>{user.email}</p></div></div><div className="profile-facts"><div><span>Account type</span><strong>{user.userMode === 'landlord'?'Landlord':user.tenantType==='student' || user.userMode==='student'?'Student tenant':user.tenantType || user.userMode}</strong></div>{isStudent(user)&&user.schoolLocation&&<div><span>School location</span><strong>{user.schoolLocation}</strong></div>}{user.phone&&<div><span>Phone</span><strong>{user.phone}</strong></div>}</div><p className="profile-note">Manage your Nookly profile and accommodation activity.</p>{isTenant(user)&&<Link className="btn outline-btn" to="/my-requests"><CalendarDays size={16}/> My rental requests</Link>}<button className="btn outline-btn" onClick={()=>void state.onLogout().catch(err=>window.alert(errorMessage(err)))}>Sign out</button></section>;
+  return <section className="container page-inner profile-page"><div className="account-profile-card"><div className="profile-avatar">{user.avatar && /^https?:\/\//.test(user.avatar)?<img src={user.avatar} alt=""/>:user.name.charAt(0).toUpperCase()}</div><div><span className="section-kicker">YOUR NOOKLY ACCOUNT</span><h1>{user.name}</h1><p>{user.email}</p></div></div><div className="profile-facts"><div><span>Account type</span><strong>{user.userMode === 'landlord'?'Landlord':user.tenantType==='student' || user.userMode==='student'?'Student tenant':user.tenantType || user.userMode}</strong></div>{isStudent(user)&&user.schoolLocation&&<div><span>School location</span><strong>{user.schoolLocation}</strong></div>}{user.phone&&<div><span>Phone</span><strong>{user.phone}</strong></div>}</div><p className="profile-note">Manage your Nookly profile and accommodation activity.</p>{isTenant(user)&&<Link className="btn outline-btn" to="/my-requests"><CalendarDays size={16}/> My rental requests</Link>}<button className="btn outline-btn" onClick={()=>void state.onLogout().catch(err=>notify(errorMessage(err,'signOut'),'error'))}>Sign out</button></section>;
 }
 function Detail({ state }: { state: AppState }) {
   const { id } = useParams();
@@ -388,7 +390,7 @@ function Detail({ state }: { state: AppState }) {
     let active = true;
     setLoading(true); setFailure('');setProperty(null);
     if (!id) {setLoading(false);return;}
-    void loadProperty(state.accountId,id).then(result => {if (active) {setProperty(result.property);setCached(result.fromCache)}}).catch(error => {if (active) setFailure(errorMessage(error))}).finally(() => {if (active) setLoading(false)});
+    void loadProperty(state.accountId,id).then(result => {if (active) {setProperty(result.property);setCached(result.fromCache)}}).catch(error => {if (active) setFailure(errorMessage(error,'property'))}).finally(() => {if (active) setLoading(false)});
     return () => {active=false};
   }, [id, state.accountId, state.online]);
   useEffect(() => {
@@ -401,7 +403,7 @@ function Detail({ state }: { state: AppState }) {
       setProperty(result.property);
       setCached(result.fromCache);
     }).catch(error => {
-      if (active) setFailure(errorMessage(error));
+      if (active) setFailure(errorMessage(error,'property'));
     });
 
     return () => { active = false; };
@@ -432,7 +434,7 @@ function Saved({ state }: { state: AppState }) {
   const properties = state.properties.filter(p => state.favorites.includes(p.$id));
   return <section className="container page-inner"><span className="section-kicker">YOUR SHORTLIST</span><div className="section-head"><div><h1>Saved places</h1><p>Keep your favourite accommodation close, including when you're offline.</p></div></div>
     {state.accountId === 'guest' && <div className="status-line">You're browsing as a guest. Favorites are stored on this device; sign in to save them to your account.</div>}
-    {state.accountId !== 'guest' && state.guestFavorites > 0 && <div className="guest-import" role="region" aria-label="Import saved guest homes"><div><strong>You have {state.guestFavorites} guest-saved home(s) on this device.</strong><p>Import them into this account? We won't import them unless you choose to.</p></div><button className="btn" onClick={()=>void state.importGuestFavorites().catch(err=>window.alert(errorMessage(err)))}>Import guest favorites</button></div>}
+    {state.accountId !== 'guest' && state.guestFavorites > 0 && <div className="guest-import" role="region" aria-label="Import saved guest homes"><div><strong>You have {state.guestFavorites} guest-saved home(s) on this device.</strong><p>Import them into this account? We won't import them unless you choose to.</p></div><button className="btn" onClick={()=>void state.importGuestFavorites().catch(err=>notify(errorMessage(err,'importFavorites'),'warning'))}>Import guest favorites</button></div>}
     {state.pendingFavorites>0 && <div className="status-line"><RefreshCw size={16}/>{state.pendingFavorites} favorite change(s) waiting to sync.</div>}
     {properties.length ? <div className="card-grid">{properties.map(p=><PropertyCard key={p.$id} property={p} state={state}/>)}</div> : <Empty icon={<Heart size={34}/>} title="Your shortlist is empty" desc="Tap the heart on any home to keep it here." action={<Link to="/" className="btn">Browse homes <ArrowRight size={17}/></Link>}/>}
   </section>;
@@ -460,21 +462,21 @@ function AppContent(){
   useEffect(()=>{let active=true;
     const ownedAccount=getPwaAccountId();
     if(!ownedAccount){setUser(null);setUserOffline(false);setSessionReady(true);return()=>{active=false};}
-    void loadSession(ownedAccount).then(result=>{if(active){setUser(result.user);setUserOffline(result.offline)}}).catch(err=>{if(active)setSessionError(errorMessage(err))}).finally(()=>{if(active)setSessionReady(true)});
+    void loadSession(ownedAccount).then(result=>{if(active){setUser(result.user);setUserOffline(result.offline)}}).catch(err=>{if(active)setSessionError(errorMessage(err,'session'))}).finally(()=>{if(active)setSessionReady(true)});
     return()=>{active=false};
   },[online]);
-  const refresh=useCallback(async(force=false)=>{setLoading(true);setLoadError('');try{const result=await loadProperties(accountId,force);setProperties(result.items);setFromCache(result.fromCache);setCachedAt(result.savedAt);setLoadError(result.warning||'');}catch(err){setLoadError(errorMessage(err));setProperties([])}finally{setLoading(false)}},[accountId]);
+  const refresh=useCallback(async(force=false)=>{setLoading(true);setLoadError('');try{const result=await loadProperties(accountId,force);setProperties(result.items);setFromCache(result.fromCache);setCachedAt(result.savedAt);setLoadError(result.warning||'');}catch(err){setLoadError(errorMessage(err,'properties'));setProperties([])}finally{setLoading(false)}},[accountId]);
   useEffect(()=>{if(sessionReady && canBrowse(user))void refresh();},[sessionReady,refresh,user]);
-  useEffect(()=>{let active=true;void getFavorites(accountId).then(result=>{if(active)setFavorites(result)});return()=>{active=false}},[accountId]);
-  useEffect(()=>{let active=true;void getFavorites('guest').then(result=>{if(active)setGuestFavorites(result.length)});return()=>{active=false}},[accountId]);
-  useEffect(()=>{if(!sessionReady)return;let active=true;const run=async()=>{if(online&&isTenant(user)){await synchronizeFavorites(accountId)}const [ids,queue]=await Promise.all([getFavorites(accountId),getPendingFavorites(accountId)]);if(active){setFavorites(ids);setPendingFavorites(queue.length)}};void run();return()=>{active=false}},[accountId,online,sessionReady,user]);
-  const toggleFavorite=useCallback(async(id:string)=>{const newIds=await changeFavorite(accountId,id,!favorites.includes(id));setFavorites(newIds);if(accountId==='guest')setGuestFavorites(newIds.length);const queue=await getPendingFavorites(accountId);setPendingFavorites(queue.length);if(online&&accountId!=='guest'){void synchronizeFavorites(accountId).then(async result=>{setPendingFavorites(result.pending);setFavorites(await getFavorites(accountId))}).catch(err=>console.warn('Favorite sync deferred:',err))}},[accountId,favorites,online]);
-  const importSavedGuestFavorites=async()=>{if(accountId==='guest')throw new Error('Sign in to import favorites.');const imported=await importGuestFavorites(accountId);setGuestFavorites(0);if(imported){setFavorites(await getFavorites(accountId));setPendingFavorites((await getPendingFavorites(accountId)).length);if(online){const result=await synchronizeFavorites(accountId);setPendingFavorites(result.pending);setFavorites(await getFavorites(accountId));if(result.error)throw new Error(`Favorites saved locally, but server sync is pending: ${result.error}`)}}return imported;};
+  useEffect(()=>{let active=true;void getFavorites(accountId).then(result=>{if(active)setFavorites(result)}).catch(err=>{if(active)notify(errorMessage(err,'favorite'),'warning')});return()=>{active=false}},[accountId]);
+  useEffect(()=>{let active=true;void getFavorites('guest').then(result=>{if(active)setGuestFavorites(result.length)}).catch(()=>reportError('favorite','storage'));return()=>{active=false}},[accountId]);
+  useEffect(()=>{if(!sessionReady)return;let active=true;const run=async()=>{if(online&&isTenant(user)){await synchronizeFavorites(accountId)}const [ids,queue]=await Promise.all([getFavorites(accountId),getPendingFavorites(accountId)]);if(active){setFavorites(ids);setPendingFavorites(queue.length)}};void run().catch(err=>{if(active)notify(errorMessage(err,'favorite'),'warning')});return()=>{active=false}},[accountId,online,sessionReady,user]);
+  const toggleFavorite=useCallback(async(id:string)=>{try{const newIds=await changeFavorite(accountId,id,!favorites.includes(id));setFavorites(newIds);if(accountId==='guest')setGuestFavorites(newIds.length);const queue=await getPendingFavorites(accountId);setPendingFavorites(queue.length);if(online&&accountId!=='guest'){void synchronizeFavorites(accountId).then(async result=>{setPendingFavorites(result.pending);setFavorites(await getFavorites(accountId));if(result.error)notify('Your saved places haven’t fully synced to your account yet.','warning')}).catch(()=>{reportError('favorite','unknown');notify('Your saved places are on this device but haven’t synced to your account yet.','warning')})}}catch(err){notify(errorMessage(err,'favorite'),'error')}},[accountId,favorites,online]);
+  const importSavedGuestFavorites=async()=>{if(accountId==='guest')throw new Error('Sign in to import favorites.');const imported=await importGuestFavorites(accountId);setGuestFavorites(0);if(imported){setFavorites(await getFavorites(accountId));setPendingFavorites((await getPendingFavorites(accountId)).length);if(online){const result=await synchronizeFavorites(accountId);setPendingFavorites(result.pending);setFavorites(await getFavorites(accountId));if(result.error)throw new NooklyError('Your places have been saved on this device but haven’t synced to your account yet.')}}return imported;};
   const onLogout=async()=>{await signOut();setUser(null);setFavorites([]);setProperties([]);setUserOffline(false);setSessionError('')};
   const state:AppState={user,userOffline,online,accountId,properties,loading,loadError,fromCache,cachedAt,favorites,pendingFavorites,guestFavorites,importGuestFavorites:importSavedGuestFavorites,refresh:()=>canBrowse(user)?refresh(true):Promise.resolve(),toggleFavorite,onLogin:setUser,onLogout};
   useLiveBridge(sessionReady && online && !userOffline, accountId);
   if(!sessionReady)return <div className="startup"><Brand/><div className="pulse"/><p>Preparing your Nookly home...</p></div>;
-  return <Shell state={state}>{missingCoreSettings().length>0&&<div className="container config-warning"><strong>Appwrite setup needed:</strong> {missingCoreSettings().join(', ')}. Add these values to <code>.env</code> and restart the dev server.</div>}{sessionError&&<div className="container config-warning">Session check: {sessionError}</div>}
+  return <Shell state={state}>{missingCoreSettings().length>0&&<div className="container config-warning"><strong>Nookly is temporarily unavailable.</strong> Please try again later.</div>}{sessionError&&<div className="container config-warning">{sessionError}</div>}
     <Routes><Route path="/" element={canBrowse(user)?<Explore state={state} mode="home"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/explore" element={canBrowse(user)?<Explore state={state} mode="explore"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/map" element={canBrowse(user)?<MapBrowsePage properties={state.properties} loading={state.loading}/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/saved" element={canBrowse(user)?<Saved state={state}/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/my-requests" element={isTenant(user)?<MyRequests user={state.user} online={state.online}/>:!user?<SignInRequired title="Your rental requests" desc="Sign in to see your applications." returnTo="/my-requests"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/account" element={<Account state={state}/>} /><Route path="/properties/:id" element={canBrowse(user)||isLandlord(user)?<Detail state={state}/>:<Navigate to="/account" replace/>} /><Route path="/sign-in" element={<SignInPage user={state.user} online={state.online} onLogin={state.onLogin}/>} /><Route path="/sign-up" element={<SignUpPage user={state.user} online={state.online} onLogin={state.onLogin}/>} /><Route path="/match" element={canMatch(user)?<RoommateMatch user={state.user} online={state.online}/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/landlord/home" element={isLandlord(user)?<LandlordDashboard key={user!.accountId} user={user} online={online}/>:!user?<SignInRequired title="Landlord dashboard" desc="Sign in with a landlord account." returnTo="/landlord/home"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/landlord" element={isLandlord(user)?<Landlord state={state}/>:!user?<SignInRequired title="Landlord workspace" desc="Sign in with a landlord account." returnTo="/landlord"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="/landlord/requests" element={isLandlord(user)?<Landlord state={state}/>:!user?<SignInRequired title="Landlord requests" desc="Sign in with a landlord account." returnTo="/landlord/requests"/>:<Navigate to={homeFor(user)} replace/>} /><Route path="*" element={<div className="container page-inner"><Empty title="Page not found" desc="This page isn't available in Nookly Accommodation Web." action={<Link className="btn" to="/">Return home</Link>}/></div>}/></Routes>
   </Shell>;
 }

@@ -1,3 +1,4 @@
+import { InlineNotice } from './feedback/InlineNotice';
 import { useLiveRevision } from '../lib/liveEvents';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -51,7 +52,7 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
     if(roomMode&&(validation||!confirmed)){setError(validation||'Confirm the property is empty.');return;}
     // Legacy scalar fields are compatibility placeholders, not inventory counts.
     const prepared:ListingDraft=roomMode?{...draft,price:Math.min(...categories.map(x=>x.monthlyRentCents))/100,priceThreshold:0,bedrooms:plan.rooms,roomFor:0,totalSlots:0,availableSlots:0,isAvailable:false}:protectedEdit?{...draft,isAvailable:false}:draft;
-    try{validateListing(prepared)}catch(err){setError(messageOf(err));return;}
+    try{validateListing(prepared)}catch(err){setError(messageOf(err,'listingWrite'));return;}
     setBusy(true);
     try{
       if(roomMode&&created){
@@ -84,7 +85,7 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       }
       if(existing)await editListing(user,existing.$id,saved);else await createListing(user,saved);
       await onSaved();onExit();
-    }catch(err){setError(messageOf(err))}finally{setBusy(false);setStage('')}
+    }catch(err){setError(messageOf(err,'listingWrite'))}finally{setBusy(false);setStage('')}
   };
   const numberInput=(label:string,field:keyof ListingDraft,min=0)=><label>{label}<input type="number" min={min} step={1} value={String(draft[field]??'')} onChange={e=>update(field,Math.max(0,Number(e.target.value)))} /></label>;
   return <section className="nw-panel nw-listing-editor"><div className="nw-title-row"><div><span className="section-kicker">LANDLORD LISTINGS</span><h2>{existing?'Edit property':'Add new accommodation'}</h2><p>The same property data used by Nookly Mobile.</p></div><button className="btn outline-btn" onClick={()=>{if(created)onInventorySaved(created);else onExit()}} disabled={busy} type="button"><X size={16}/>Close</button></div>
@@ -108,7 +109,7 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
     </fieldset>
     {created&&<p className="nw-alert">Property saved as a paused draft. If inventory setup failed, retry below or open Manage rooms. Do not create another property.</p>}
     <div className="nw-inline-actions"><button type="submit" className="btn" disabled={busy||!online||!!(roomMode&&(validation||!confirmed))}><Check size={16}/>{busy?stage:created?'Retry room setup':existing?'Save changes':roomMode?'Create property & rooms':'Publish property'}</button>{created&&<button type="button" className="btn outline-btn" disabled={busy} onClick={()=>onInventorySaved(created)}>Open Manage rooms</button>}</div>
-    {error&&<p className="nw-alert nw-error" role="alert">{error}</p>}
+    {error&&<InlineNotice tone="error">{error}</InlineNotice>}
     {!online&&<p className="nw-alert">You're offline. Reconnect to publish or edit listings.</p>}
     </form></section>;
 }
@@ -119,7 +120,7 @@ export default function LandlordWorkspace({user,online,refresh}:{user:NooklyUser
   const location=useLocation();const navigate=useNavigate();
   const tab=location.pathname==='/landlord/requests'?'inbox':'listings';
   useEffect(()=>{setMode(location.pathname==='/landlord'&&new URLSearchParams(location.search).get('action')==='new'?'new':'overview');setEdit(null)},[location.pathname,location.search]);const [loading,setLoading]=useState(false);
-  const [error,setError]=useState('');const [notice,setNotice]=useState('');const [busyId,setBusyId]=useState('');
+  const [error,setError]=useState('');const [notice,setNotice]=useState('');const [noticeWarning,setNoticeWarning]=useState(false);const [busyId,setBusyId]=useState('');
   const load=useCallback(async()=>{
     if(!user||user.userMode!=='landlord'||!online)return;
     setLoading(true);setError('');
@@ -128,8 +129,8 @@ export default function LandlordWorkspace({user,online,refresh}:{user:NooklyUser
       const owned=result.documents as unknown as Property[];
       setList(owned);
       // Some deployments permit owner listing reads but not request reads.
-      try{setRequests(await listLandlordRequests(user,owned))}catch(e){setRequests([]);setError('Listings loaded, but rental requests could not be read: '+messageOf(e))}
-    }catch(e){setError(messageOf(e))}finally{setLoading(false)}
+      try{setRequests(await listLandlordRequests(user,owned))}catch(e){setRequests([]);setError('Your properties have loaded, but rental requests are temporarily unavailable.')}
+    }catch(e){setError(messageOf(e,'listingRead'))}finally{setLoading(false)}
   },[user?.accountId,user?.userMode,online]);
   const liveRevision = useLiveRevision('requests,properties');
 
@@ -142,18 +143,18 @@ export default function LandlordWorkspace({user,online,refresh}:{user:NooklyUser
   },[liveRevision,load,mode,busyId]);
   if(!user)return <section className="container page-inner"><h1>Landlord workspace</h1><Link className="btn" to="/sign-in?returnTo=%2Flandlord">Sign in as a landlord</Link></section>;
   if(user.userMode!=='landlord')return <section className="container page-inner"><h1>Landlord access only</h1><p>Sign in with a landlord account to manage listings.</p></section>;
-  const act=async(id:string,fn:()=>Promise<unknown>,success:string)=>{setBusyId(id);setError('');setNotice('');try{await fn();setNotice(success);await load();await refresh()}catch(e){setError(messageOf(e))}finally{setBusyId('')}};
-  const saved=async()=>{setNotice('Listing saved successfully.');await load();await refresh()};
+  const act=async(id:string,fn:()=>Promise<unknown>,success:string)=>{setBusyId(id);setError('');setNotice('');setNoticeWarning(false);try{await fn();setNotice(success);await load();await refresh()}catch(e){setError(messageOf(e,'listingWrite'))}finally{setBusyId('')}};
+  const saved=async()=>{setNoticeWarning(false);setNotice('Listing saved successfully.');await load();await refresh()};
   const respond=async(req:RentalRequest,next:'approved'|'rejected')=>{
     setBusyId(req.$id);setError('');setNotice('');
     try{
       const result=await updateRentalRequest(user,req,list,next);
-      setNotice(result.warning||`Request ${next}.`);
+      setNoticeWarning(Boolean(result.warning));setNotice(result.warning||`Request ${next}.`);
       await load();await refresh();
-    }catch(e){setError(messageOf(e))}finally{setBusyId('')}
+    }catch(e){setError(messageOf(e,'requestUpdate'))}finally{setBusyId('')}
   };
   return <section className="container page-inner nw-landlord"><div className="nw-title-row"><div><span className="section-kicker">YOUR NOOKLY BUSINESS</span><h1>{tab==='inbox'?'Rental requests':'My properties'}</h1><p>{tab==='inbox'?'Review applications for your properties.':'Manage your properties and availability.'}</p></div><div className="nw-inline-actions"><button className="btn outline-btn" type="button" onClick={()=>void load()} disabled={loading||!online}><RefreshCw size={16}/>Refresh</button><button className="btn" onClick={()=>{setMode('new');setEdit(null)}}><Plus size={16}/>Add property</button></div></div>
-    {error&&<p className="nw-alert nw-error" role="alert">{error}</p>}{notice&&<p className="nw-alert nw-success" role="status">{notice}</p>}
+    {error&&<InlineNotice tone="error">{error}</InlineNotice>}{notice&&<InlineNotice tone={noticeWarning?'warning':'success'}>{notice}</InlineNotice>}
     {mode==='rooms'&&edit?<RoomInventoryManager key={user.accountId+':'+edit.$id} user={user} property={edit} online={online} onBack={()=>{setMode('overview');setEdit(null);void load();if(location.search)navigate('/landlord',{replace:true})}}/>:mode!=='overview'?<ListingEditor key={edit?.$id||'new'} user={user} existing={edit} online={online} onSaved={saved} onInventorySaved={p=>{setEdit(p);setMode('rooms');void load()}} onExit={()=>{setMode('overview');if(location.search)navigate('/landlord',{replace:true})}}/>:<>
       <div className="nw-statrow nw-landlord-stats"><span><Building2 size={18}/> <strong>{list.length}</strong> listings</span><span><CheckCircle2 size={18}/> <strong>{list.filter(p=>p.isAvailable!==false).length}</strong> available</span><span><CalendarClock size={18}/> <strong>{requests.filter(x=>x.status==='pending').length}</strong> pending requests</span></div>
       <nav className="nw-tabs nw-landlord-nav" aria-label="Landlord sections"><Link className={tab==='listings'?'selected':''} to="/landlord" aria-current={tab==='listings'?'page':undefined}><Building2 size={17}/> Properties</Link><Link className={tab==='inbox'?'selected':''} to="/landlord/requests" aria-current={tab==='inbox'?'page':undefined}><CalendarClock size={17}/> Rental requests{requests.some(r=>r.status==='pending')&&<span className="nw-request-count" aria-label={requests.filter(r=>r.status==='pending').length+' pending requests'}>{requests.filter(r=>r.status==='pending').length}</span>}</Link></nav>

@@ -1,3 +1,4 @@
+import { humanizeError, type ErrorContext } from './errors';
 /** Nookly accommodation workflows ported from the mobile app's lib/appwrite.ts.
  * Browser-side operations use the existing Appwrite collections. No privileged keys.
  * IMPORTANT: Appwrite permissions, not this client, enforce ownership/access.
@@ -12,13 +13,7 @@ const propertiesId = () => requireSetting(settings.propertiesCollectionId, 'VITE
 const likesId = () => requireSetting(settings.likesCollectionId, 'VITE_APPWRITE_LIKES_COLLECTION_ID');
 const requestsId = () => requireSetting(settings.requestsCollectionId, 'VITE_APPWRITE_REQUESTS_COLLECTION_ID');
 
-export function messageOf(error: unknown): string {
-  const code = Number((error as { code?: unknown } | null)?.code);
-  if (code === 401) return 'Your session has expired. Please sign in again.';
-  if (code === 403) return 'Appwrite denied this operation. Check collection/document permissions; do not make private data public to work around this.';
-  if (code === 404) return 'The requested property or record could not be found.';
-  return error instanceof Error ? error.message : String(error);
-}
+export function messageOf(error: unknown, context: ErrorContext = 'general'): string { return humanizeError(error, context); }
 
 export async function assertSession(user: NooklyUser): Promise<void> {
   if (!navigator.onLine) throw new Error('Connect to the internet to complete this action.');
@@ -103,7 +98,7 @@ export async function togglePropertyLike(user: NooklyUser, propertyId: string): 
   // effort: never undo a successful like because aggregate UPDATE is restricted.
   let syncWarning: string | undefined;
   try {await databases.updateDocument({databaseId:db(),collectionId:propertiesId(),documentId:propertyId,data:{likes:total}})}
-  catch {syncWarning='Your like was saved, but the listing summary count could not be synchronized.';}
+  catch {syncWarning='Your change was saved, but the displayed like total may not be up to date.';}
   return {liked:!wasLiked,total,syncWarning};
 }
 

@@ -1,3 +1,4 @@
+import { InlineNotice } from './feedback/InlineNotice';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, Edit3, HeartHandshake, LockKeyhole, MapPin, RefreshCw, Search, ShieldCheck, Users, UserRound, Eye, EyeOff } from 'lucide-react';
@@ -54,7 +55,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
           setDraft({...emptyDraft,preferredLocation:isStudent(user)?user.schoolLocation||'':''});
           setEditing(true);
         }
-      }catch(e){if(active)setError(errorMessage(e));}
+      }catch(e){if(active)setError(errorMessage(e,'matchRead'));}
       finally{if(active)setLoading(false);}
     })();
     return()=>{active=false};
@@ -64,7 +65,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
     if(!myProfile||!online)return;
     setBusy(true);setError('');setNotice('');
     try{await loadMatches(myProfile);setNotice('Matches updated.');}
-    catch(e){setError(errorMessage(e));}finally{setBusy(false);}
+    catch(e){setError(errorMessage(e,'matchSearch'));}finally{setBusy(false);}
   };
   const save=async(event:FormEvent)=>{
     event.preventDefault();
@@ -78,7 +79,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
       setConsent(false);
       setNotice(publish?'Your profile is visible to compatible tenants.':'Your profile is saved privately.');
       await loadMatches(result);
-    }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
+    }catch(e){setError(errorMessage(e,'matchWrite'));}finally{setBusy(false);}
   };
   const toggleVisibility=async()=>{
     if(!user||!myProfile||!online)return;
@@ -89,7 +90,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
       setMyProfile(result);
       await loadMatches(result);
       setNotice(result.isActive?'Your profile is visible.':'Your profile is hidden from matching.');
-    }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
+    }catch(e){setError(errorMessage(e,'matchVisibility'));}finally{setBusy(false);}
   };
   const filtered=useMemo(()=>{
     const target=query.trim().toLowerCase();
@@ -98,12 +99,12 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
 
   if(!user) return <section className="container match-page"><div className="match-guest"><span className="match-round-icon"><Users size={27}/></span><span className="section-kicker">NOOKLY MATCH</span><h1>Find a compatible housemate.</h1><p>Keep exploring properties as a guest. Sign in with your Nookly account to create a roommate profile and see compatible tenants.</p><div className="match-guest-actions"><Link className="btn" to="/sign-in?returnTo=%2Fmatch">Sign in to Match <ArrowRight size={17}/></Link><Link className="btn outline-btn" to="/sign-up">Create account</Link></div></div></section>;
   if(!isTenant) return <section className="container match-page"><div className="match-guest"><LockKeyhole size={30}/><h1>Nookly Match is for tenants</h1><p>Students, single tenants and families can choose to search for housemates. Landlords have their own accommodation dashboard.</p><Link className="btn" to="/landlord">My properties <ArrowRight size={16}/></Link></div></section>;
-  if(!ready) return <section className="container match-page"><div className="match-notice match-error"><strong>Match configuration missing.</strong> Add <code>VITE_APPWRITE_MATCH_PROFILES_COLLECTION_ID</code> to your PWA's <code>.env</code> and restart Vite.</div></section>;
+  if(!ready) return <section className="container match-page"><div className="match-notice match-error"><strong>Roommate Match is temporarily unavailable.</strong> Please try again later.</div></section>;
 
   return <section className="container match-page">
     <div className="match-head"><div><span className="section-kicker">NOOKLY MATCH</span><h1>Find your kind of housemate.</h1><p>Match by location, monthly budget, lifestyle and move-in plans. Scores represent preference alignment—not a guarantee of compatibility.</p></div><div className="match-head-badge"><HeartHandshake size={20}/><span>Built from Nookly Mobile</span></div></div>
     {!online&&<div className="match-notice">You’re offline. Matching profiles need an online connection; your property browsing remains available.</div>}
-    {error&&<div className="match-notice match-error" role="alert">{error}</div>}
+    {error&&<InlineNotice tone="error">{error}</InlineNotice>}
     {notice&&<div className="match-notice match-success" role="status">{notice}</div>}
     {loading?<div className="match-empty"><RefreshCw className="spinning" size={22}/><p>Loading your roommate profile…</p></div>:<>
       <div className="match-layout"><aside className="match-sidebar">

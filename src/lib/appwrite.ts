@@ -1,3 +1,4 @@
+import { humanizeError, type ErrorContext } from './errors';
 import { Account, Client, Databases, Storage, ID, Query } from 'appwrite';
 
 export const settings = {
@@ -38,7 +39,4 @@ export function requireSetting(value: string, label: string): string {
   return value;
 }
 
-export function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
+export function errorMessage(error: unknown, context: ErrorContext = 'general'): string { return humanizeError(error, context); }

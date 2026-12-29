@@ -1,6 +1,7 @@
 import { NooklyError, reportError } from './lib/errors';
 import { notify } from './components/feedback/NotificationProvider';
 import { useLiveBridge, useLiveRevision } from './lib/liveEvents';
+import { releaseId } from './lib/pwaRelease';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BedDouble, Bookmark, CalendarDays, Check, ChevronDown, ChevronRight, Eye, FileText, Footprints, Heart, House, KeyRound, MapPin, Menu, RefreshCw, Search, SlidersHorizontal, Star, UserRound, UsersRound, Wifi, WifiOff, X } from 'lucide-react';
@@ -229,7 +230,7 @@ function Shell({ children, state }: { children: React.ReactNode; state: AppState
     {!state.online && <div className="network-notice" role="status"><WifiOff size={16}/> You're offline. Saved property information remains available; changes that need the internet may be delayed.</div>}
     {state.userOffline && <div className="network-notice" role="status">You’re viewing your saved account profile. We’ll verify your sign-in when you reconnect.</div>}
     <main>{children}</main>
-    <footer className="site-footer"><div className="container footer-inner"><span>© {new Date().getFullYear()} Nookly · Find your place.</span><span>Nookly Accommodation</span></div></footer>
+    <footer className="site-footer"><div className="container footer-inner"><span>© {new Date().getFullYear()} Nookly · Find your place.</span><span>Nookly Accommodation <small>Version {releaseId}</small></span></div></footer>
     <BottomNav state={state}/>
   </div>;
 }

@@ -1,12 +1,17 @@
 import { defineConfig } from 'vite';
+import { env } from 'node:process';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  define: {
+    __NOOKLY_RELEASE__: JSON.stringify(env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14)),
+  },
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
@@ -25,6 +30,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: false,
+        clientsClaim: true,
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}'],

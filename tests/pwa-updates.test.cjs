@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+const Module = require('node:module');
+const path = require('node:path');
+const filename = path.resolve(__dirname, '../src/lib/pwaUpdates.ts');
+const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const mod = new Module(filename, module);
+mod.filename = filename;
+mod.paths = module.paths;
+mod._compile(compiled, filename);
+const {startPwaUpdates, UPDATE_INTERVAL_MS} = mod.exports;
+function setup({waiting=false,online=true,visible=true,controlled=true,fail=false}={}) {
+  const sw = new EventTarget(), reg = new EventTarget(), win = new EventTarget(), doc = new EventTarget();
+  let clock = 100000, connected = online, shown = visible, reloads = 0, updates = 0, options, timerId=0;
+  const intervals = new Map(), timeouts = new Map(), states=[], messages=[];
+  const old = new EventTarget(), next = new EventTarget();
+  old.state='activated'; next.state='installed'; next.postMessage = msg => messages.push(msg);
+  sw.controller = controlled ? old : null;
+  reg.active = old; reg.installing=null; reg.waiting = waiting ? next : null;
+  reg.update = async () => { updates++; if (fail) throw Error('network'); return reg; };
+  sw.register = async (url, opts) => {options={url,...opts}; return reg;};
+  const manager = startPwaUpdates({sw,windowEvents:win,documentEvents:doc,online:()=>connected,visible:()=>shown,now:()=>clock,interval:(fn,ms)=>{intervals.set(++timerId,{fn,ms});return timerId;},clearInterval:id=>intervals.delete(id),timeout:(fn,ms)=>{timeouts.set(++timerId,{fn,ms});return timerId;},clearTimeout:id=>timeouts.delete(id),reload:()=>reloads++},s=>states.push(s));
+  return {manager,sw,reg,win,doc,old,next,states,messages,intervals,timeouts,get options(){return options;},get updates(){return updates;},get reloads(){return reloads;},advance:ms=>clock+=ms,setOnline:v=>connected=v,setVisible:v=>shown=v,activate:()=>{reg.waiting=null;reg.active=next;sw.controller=next;sw.dispatchEvent(new Event('controllerchange'));}};
+}
+const tick = () => new Promise(resolve=>setImmediate(resolve));
+test('register bypasses HTTP cache and checks on startup',async()=>{const h=setup();await h.manager.ready;assert.deepEqual(h.options,{url:'/sw.js',scope:'/',updateViaCache:'none'});assert.equal(h.updates,1);assert.equal([...h.intervals.values()][0].ms,UPDATE_INTERVAL_MS);h.manager.dispose();});
+test('waiting release is announced without forced reload',async()=>{const h=setup({waiting:true});await h.manager.ready;assert.equal(h.states.at(-1),'ready');assert.equal(h.reloads,0);assert.equal(h.messages.length,0);h.manager.dispose();});
+test('explicit update sends skip-waiting and reloads once on controller change',async()=>{const h=setup({waiting:true});await h.manager.ready;h.manager.apply();h.manager.apply();assert.deepEqual(h.messages,[{type:'SKIP_WAITING'}]);assert.equal(h.reloads,0);h.activate();h.sw.dispatchEvent(new Event('controllerchange'));assert.equal(h.reloads,1);assert.equal(h.timeouts.size,0);h.manager.dispose();});
+test('activation in another tab never forces this tab to reload',async()=>{const h=setup();await h.manager.ready;h.activate();assert.equal(h.states.at(-1),'ready');assert.equal(h.reloads,0);h.manager.apply();assert.equal(h.reloads,1);h.manager.dispose();});
+test('first install does not announce an update',async()=>{const h=setup({controlled:false});await h.manager.ready;h.activate();assert.equal(h.states.length,0);assert.equal(h.reloads,0);h.manager.dispose();});
+test('reconnect, foreground and periodic checks respect connectivity and cooldown',async()=>{const h=setup({online:false});await h.manager.ready;assert.equal(h.updates,0);h.setOnline(true);h.win.dispatchEvent(new Event('online'));await tick();assert.equal(h.updates,1);h.win.dispatchEvent(new Event('focus'));await tick();assert.equal(h.updates,1);h.advance(31000);h.setVisible(false);h.doc.dispatchEvent(new Event('visibilitychange'));await tick();assert.equal(h.updates,1);h.setVisible(true);h.doc.dispatchEvent(new Event('visibilitychange'));await tick();assert.equal(h.updates,2);h.advance(UPDATE_INTERVAL_MS);[...h.intervals.values()][0].fn();await tick();assert.equal(h.updates,3);h.manager.dispose();});
+test('failed or slow activation does not trigger a blind refresh',async()=>{const h=setup({waiting:true});await h.manager.ready;h.manager.apply();[...h.timeouts.values()][0].fn();assert.equal(h.states.at(-1),'failed');assert.equal(h.reloads,0);h.manager.apply();assert.equal(h.messages.length,2);h.manager.dispose();});
+test('network failure is nonfatal and cleanup prevents later checks',async()=>{const h=setup({fail:true});await h.manager.ready;assert.equal(h.updates,1);h.manager.dispose();h.advance(31000);h.win.dispatchEvent(new Event('online'));await tick();assert.equal(h.updates,1);assert.equal(h.intervals.size,0);});
+test('new installing worker is observed and announced when waiting',async()=>{const h=setup();await h.manager.ready;h.reg.installing=h.next;h.next.state='installing';h.reg.dispatchEvent(new Event('updatefound'));h.reg.installing=null;h.reg.waiting=h.next;h.next.state='installed';h.next.dispatchEvent(new Event('statechange'));assert.equal(h.states.at(-1),'ready');assert.equal(h.reloads,0);h.manager.dispose();});

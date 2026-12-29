@@ -86,7 +86,7 @@ export function SignInPage({ online, onLogin, user }: AuthProps) {
       <p className="nookly-auth-lede">Sign in to manage your accommodation and profile.</p>
       {!online && <p role="status" className="nookly-auth-notice">You're offline. Browsing saved homes is still available.</p>}
       <form className="nookly-auth-form" onSubmit={submit}>
-        <label className="nookly-auth-field"><span>Email address</span><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
+        <label className="nookly-auth-field"><span>Email address</span><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address"/></label>
         <PasswordInput label="Password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={setPassword}/>
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
         <button type="submit" className="btn nookly-auth-primary" disabled={busy||!online}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={18}/></button>
@@ -170,7 +170,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
     <CheckCircle2 size={48} className="nookly-success-check"/>
     <span className="section-kicker">ACCOUNT READY</span>
     <h1>Welcome to Nookly, {result.user.name.split(' ')[0]}.</h1>
-    <p>Your accommodation account is ready. You can sign into Nookly Mobile with the same email and password.</p>
+    <p>Your Nookly account is ready.</p>
     {!!result.warnings.length && <div className="nookly-auth-warning" role="status"><strong>Some profile setup steps need attention:</strong>
       <ul>{result.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul><p>Your main account was created. Please don't register again.</p>
     </div>}
@@ -183,7 +183,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
       <h1>{recoverMode ? 'Finish registration' : 'Create account'}</h1>
       <p className="nookly-auth-lede">{recoverMode
         ? 'Your login account already exists. Enter the SAME email and your details to finish its Nookly profile. This will not create a new login.'
-        : 'Find a place that fits your life. Use the same account on Nookly Mobile and Web.'}</p>
+        : 'Find accommodation that suits your needs.'}</p>
       <form className="nookly-auth-form" onSubmit={submit}>
         <div className="nookly-avatar-area">
           <label className="nookly-avatar-picker" htmlFor="nookly-avatar" title="Choose a profile photo">
@@ -198,7 +198,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
           <label className="nookly-auth-field"><span>Full name</span><input required autoComplete="name" value={form.name} onChange={e=>update('name',e.target.value)} placeholder="Your full name"/></label>
           <label className="nookly-auth-field"><span>Phone number</span><input required type="tel" autoComplete="tel" value={form.phone} onChange={e=>update('phone',e.target.value)} placeholder="+263 ..."/></label>
         </div>
-        <label className="nookly-auth-field"><span>Email address</span><input type="email" required autoComplete="email" value={form.email} onChange={e=>update('email',e.target.value)} placeholder="you@example.com"/></label>
+        <label className="nookly-auth-field"><span>Email address</span><input type="email" required autoComplete="email" value={form.email} onChange={e=>update('email',e.target.value)} placeholder="Enter your email address"/></label>
         <fieldset className="nookly-choice-section"><legend>How will you use Nookly?</legend>
           <div className="nookly-role-grid">
             <button type="button" className={`nookly-choice ${form.userMode==='tenant'?'selected':''}`} onClick={()=>setForm(prev=>({...prev,userMode:'tenant',tenantType:prev.tenantType||'student'}))} aria-pressed={form.userMode==='tenant'}>

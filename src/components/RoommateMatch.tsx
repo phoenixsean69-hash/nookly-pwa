@@ -1,7 +1,7 @@
 import { InlineNotice } from './feedback/InlineNotice';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, ChevronDown, Edit3, HeartHandshake, LockKeyhole, MapPin, RefreshCw, Search, ShieldCheck, Users, UserRound, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Edit3, LockKeyhole, MapPin, RefreshCw, Search, ShieldCheck, Users, UserRound, Eye, EyeOff } from 'lucide-react';
 import type { NooklyUser } from '../types';
 import { isTenant as tenantAccount, isStudent } from '../lib/userModes';
 import { errorMessage, settings } from '../lib/appwrite';
@@ -102,7 +102,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
   if(!ready) return <section className="container match-page"><div className="match-notice match-error"><strong>Roommate Match is temporarily unavailable.</strong> Please try again later.</div></section>;
 
   return <section className="container match-page">
-    <div className="match-head"><div><span className="section-kicker">NOOKLY MATCH</span><h1>Find your kind of housemate.</h1><p>Match by location, monthly budget, lifestyle and move-in plans. Scores represent preference alignment—not a guarantee of compatibility.</p></div><div className="match-head-badge"><HeartHandshake size={20}/><span>Built from Nookly Mobile</span></div></div>
+    <div className="match-head"><div><span className="section-kicker">NOOKLY MATCH</span><h1>Find your kind of housemate.</h1><p>Match by location, monthly budget, lifestyle and move-in plans. Scores represent preference alignment—not a guarantee of compatibility.</p></div></div>
     {!online&&<div className="match-notice">You’re offline. Matching profiles need an online connection; your property browsing remains available.</div>}
     {error&&<InlineNotice tone="error">{error}</InlineNotice>}
     {notice&&<div className="match-notice match-success" role="status">{notice}</div>}

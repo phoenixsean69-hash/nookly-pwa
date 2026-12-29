@@ -1,4 +1,6 @@
 import { NooklyError, reportError } from './lib/errors';
+import { PropertyRulesList } from './components/PropertyRules';
+import { parsePropertyRules } from './lib/propertyRules';
 import { notify } from './components/feedback/NotificationProvider';
 import { useLiveBridge, useLiveRevision } from './lib/liveEvents';
 import { releaseId } from './lib/pwaRelease';
@@ -438,7 +440,13 @@ function Detail({ state }: { state: AppState }) {
     {cached && <div className="status-line"><WifiOff size={16}/> Viewing saved property details. Availability and prices may have changed.</div>}
     <div className="detail-gallery"><div className="gallery-primary">{photos[0] ? <img src={photos[0]} alt={property.propertyName || 'Property photo'}/> : <div className="photo-placeholder"><House size={54}/><span>Photo unavailable</span></div>}</div><div className="gallery-side">{photos.slice(1,3).map((src,i)=><img src={src} alt={`Property photo ${i+2}`} key={src}/>)}{photos.length<2 && <div className="photo-placeholder">No additional photos available</div>}</div></div>
     {(['video1','video2','video3'] as const).some(key=>typeof property[key]==='string' && /^https?:\/\//.test(String(property[key])))&&<section className="nw-panel nw-video-tours"><h2>Video tours</h2><div className="nw-video-grid">{(['video1','video2','video3'] as const).map((key,i)=>typeof property[key]==='string'&&/^https?:\/\//.test(String(property[key]))?<video key={key} controls preload="metadata" playsInline src={String(property[key])} aria-label={`Property video tour ${i+1}`}/>:null)}</div></section>}
-    <div className="detail-layout"><section><div className="detail-block"><h2>About this place</h2><p className="long-copy">{property.description || 'No property description has been provided yet.'}</p></div><div className="detail-block"><h2>What this place offers</h2><FacilityDisplay value={property.facilities}/></div><PropertyLocationPanel property={property}/><PropertyEngagement property={property} user={state.user} online={state.online}/></section>
+    <div className="detail-layout"><section><div className="detail-block"><h2>About this place</h2><p className="long-copy">{property.description || 'No property description has been provided yet.'}</p></div><div className="detail-block"><h2>What this place offers</h2><FacilityDisplay value={property.facilities}/></div>{parsePropertyRules(property.curfew).length>0&&
+    <div className="detail-block">
+      <h2>Property rules</h2>
+      <PropertyRulesList value={property.curfew}/>
+    </div>
+  }
+  <PropertyLocationPanel property={property}/><PropertyEngagement property={property} user={state.user} online={state.online}/></section>
       <aside className="booking-box"><span className="section-kicker">{isBoardingType(property.type)?'MONTHLY RENT PER PERSON':'MONTHLY RENT'}</span><div className="booking-price">${money(priceOf(property))}<small> {monthlyRentLabel(property.type)}</small></div><div className="booking-sep"/>{(propertyPolicy(property.type).bedrooms||isBoardingType(property.type))&&Number(property.bedrooms)>0 && <div className="spec-row"><BedDouble size={19}/><span>{isBoardingType(property.type)?'Rooms':'Bedrooms'}</span><strong>{property.bedrooms}</strong></div>}{Number(property.bathrooms)>0&&<div className="spec-row"><span>Bathrooms</span><strong>{property.bathrooms}</strong></div>}{(isBoardingType(property.type)||Number(property.totalSlots)>0)&&property.inventoryReady!==true&&Number(property.roomFor)>0 && <div className="spec-row"><UserRound size={19}/><span>People per room</span><strong>{property.roomFor}</strong></div>}{Number(property.totalSlots)>0&&property.inventoryReady!==true&&Number(property.availableSlots)>=0 && property.availableSlots!==undefined && <div className="spec-row"><Check size={19}/><span>Available beds</span><strong>{property.availableSlots}</strong></div>}
         <div className="booking-sep"/>
         {landlordPreview ? <Link className="btn btn-wide" to="/landlord">Manage this property</Link> : <PropertyEnquiry property={property} user={state.user} online={state.online}/>}

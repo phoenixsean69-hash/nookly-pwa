@@ -1,4 +1,5 @@
 import { InlineNotice } from './feedback/InlineNotice';
+import { PropertyRulesEditor, PropertyRulesList } from './PropertyRules';
 import { propertySteps, validatePropertyStep, propertyTypes, propertyPolicy, isBoardingType, newPropertyType, normalizeNewProperty, monthlyRentLabel, accommodationSummary } from '../lib/propertyOnboarding';
 import '../property-onboarding.css';
 import { useLiveRevision } from '../lib/liveEvents';
@@ -259,13 +260,20 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       </div>{roomMode&&<NewPropertyRooms phase="layout" categories={categories} onChange={next=>{setCategories(next);setConfirmed(false);}} confirmed={confirmed} onConfirm={setConfirmed}/>}</>)}
       {page(3,<div className="nw-form-grid"><label className="nw-wide">Description<textarea required minLength={15} value={draft.description} onChange={e=>update('description',e.target.value)} placeholder={policy.boarding?'Describe rooms, shared facilities, bills and rules':'Describe the living space, bills, deposit and nearby services'}/></label>
       <FacilityEditor propertyType={draft.type} value={draft.facilities} onChange={v=>update('facilities',v)}/>
-<label>{policy.boarding?'Curfew / rules':'Property rules (optional)'}<input value={draft.curfew} onChange={e=>update('curfew',e.target.value)} placeholder="Optional"/></label></div>)}
+<PropertyRulesEditor
+    value={draft.curfew}
+    onChange={value=>update('curfew',value)}
+  /></div>)}
       {page(4,<>{roomMode?<NewPropertyRooms phase="pricing" categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label>Monthly rent for the entire {policy.noun} (USD)<input required type="number" min="1" value={draft.price||''} onChange={e=>update('price',Number(e.target.value))}/></label>}{negotiationControl()}</div>}</>)}
       {page(5,<div className="nw-onboarding-media"><h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, JFIF, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept={photoAccept} onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
     <h3>Property videos (optional)</h3><p className="nw-small">You may add up to three videos of your property. Each video must be 90 seconds or shorter. Videos at or above 25 MB are compressed automatically before upload. Keep this tab open during compression. Upload actual footage of the property, not a photo slideshow.</p>
     <div className="nw-photo-grid">{videoFields.map((field,i)=><label key={field}><span>Video {i+1}</span>{draft[field]&&!videos[i]&&<video controls preload="metadata" src={draft[field]} style={{width:'100%',maxHeight:120}}/>}<input type="file" accept="video/mp4,video/webm" onChange={e=>setVideos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{videos[i]&&<small>{videos[i]?.name}</small>}</label>)}</div></div>)}
       {page(6,<div className="nw-onboarding-review">
-        {[['Property',draft.propertyName+' | '+draft.type],['Location',draft.address],['Accommodation',roomMode?plan.rooms+' rooms, '+plan.beds+' beds | '+categories.map(c=>c.name+' ('+c.roomCount+' rooms, '+c.capacity+' people per room)').join('; '):accommodationSummary(draft)],['Facilities and description',[draft.description,draft.facilities&&'Facilities: '+draft.facilities,draft.curfew&&'Rules: '+draft.curfew].filter(Boolean).join(' | ')],['Pricing',roomMode?categories.map(c=>c.name+': '+moneyLabel(c.monthlyRentCents/100)+' per person/month, '+moneyLabel(c.depositCents/100)+' deposit').join(' | '):moneyLabel(draft.price)+' per month for the entire '+policy.noun+(negotiationEnabled?' | Negotiable from '+moneyLabel(draft.priceThreshold):' | Fixed rent')],['Photos and videos',[photos.filter(Boolean).length+' photos, '+videos.filter(Boolean).length+' videos',...photos.flatMap(f=>f?[f.name]:[]),...videos.flatMap(f=>f?[f.name]:[])].join(' | ')]].map(([label,value],i)=><div className="nw-onboarding-review-row" key={label}><div><strong>{label}</strong><p>{value}</p></div><button type="button" className="btn outline-btn" onClick={()=>goToStep(i)}>Edit</button></div>)}
+        {[['Property',draft.propertyName+' | '+draft.type],['Location',draft.address],['Accommodation',roomMode?plan.rooms+' rooms, '+plan.beds+' beds | '+categories.map(c=>c.name+' ('+c.roomCount+' rooms, '+c.capacity+' people per room)').join('; '):accommodationSummary(draft)],['Facilities and description',[draft.description,draft.facilities&&'Facilities: '+draft.facilities].filter(Boolean).join(' | ')],['Pricing',roomMode?categories.map(c=>c.name+': '+moneyLabel(c.monthlyRentCents/100)+' per person/month, '+moneyLabel(c.depositCents/100)+' deposit').join(' | '):moneyLabel(draft.price)+' per month for the entire '+policy.noun+(negotiationEnabled?' | Negotiable from '+moneyLabel(draft.priceThreshold):' | Fixed rent')],['Photos and videos',[photos.filter(Boolean).length+' photos, '+videos.filter(Boolean).length+' videos',...photos.flatMap(f=>f?[f.name]:[]),...videos.flatMap(f=>f?[f.name]:[])].join(' | ')]].map(([label,value],i)=><div className="nw-onboarding-review-row" key={label}><div><strong>{label}</strong><p>{value}</p>
+    {i===3&&draft.curfew.trim()&&<>
+      <h4>Property rules</h4>
+      <PropertyRulesList value={draft.curfew}/>
+    </>}</div><button type="button" className="btn outline-btn" onClick={()=>goToStep(i)}>Edit</button></div>)}
         {roomMode?<><p className="nw-small">Your property and rooms will be saved as a paused listing.</p><label className="nw-checkbox"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm this property has no existing tenants, reservations or applications to reconcile.</label></>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label className="nw-wide nw-checkbox"><input type="checkbox" checked={draft.isAvailable} onChange={e=>update('isAvailable',e.target.checked)}/> Publish as available{draft.totalSlots>0&&draft.availableSlots===0?' (will be marked full)':''}</label>}{protectedEdit&&<p className="nw-wide nw-small">Room inventory is managed in Manage rooms. This draft must remain paused.</p>}</div>}
       </div>)}
       {created&&<p className="nw-alert">Your property is saved. Retry room setup or open Manage rooms. Do not create another property.</p>}
@@ -292,7 +300,10 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       {!inventoryManaged&&(policy.boarding
     ?numberInput('Minimum monthly rental offer (USD, optional)','priceThreshold')
     :negotiationControl())}
-      <label>{policy.boarding?'Curfew / rules':'Property rules (optional)'}<input value={draft.curfew} onChange={e=>update('curfew',e.target.value)} placeholder="Optional"/></label>
+      <PropertyRulesEditor
+    value={draft.curfew}
+    onChange={value=>update('curfew',value)}
+  />
       {!inventoryManaged&&<label className="nw-wide nw-checkbox"><input type="checkbox" checked={draft.isAvailable} onChange={e=>update('isAvailable',e.target.checked)}/> Publish as available{draft.totalSlots>0&&draft.availableSlots===0?' (will be marked full)':''}</label>}{protectedEdit&&<p className="nw-wide nw-small">This property must remain paused.</p>}
     </div>
     {roomMode&&<NewPropertyRooms categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>}

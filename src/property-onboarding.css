@@ -55,3 +55,64 @@
   margin:0;
   line-height:1.6;
 }
+
+
+/* NOOKLY_N24_PROPERTY_RULES */
+
+.nw-rules-editor{
+  display:grid;
+  gap:12px;
+  padding-top:18px;
+  border-top:1px solid var(--line);
+}
+
+.nw-rules-editor h3,
+.nw-rules-editor p{
+  margin:0;
+}
+
+.nw-rules-input-list{
+  list-style:decimal;
+  padding-left:24px;
+  margin:6px 0;
+}
+
+.nw-rules-input-list>li{
+  margin-bottom:12px;
+  padding-left:3px;
+}
+
+.nw-rule-input-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+}
+
+.nw-rule-input-row>.btn{
+  padding:10px;
+  font-size:12px;
+  min-height:44px;
+}
+
+.nw-add-rule{
+  min-height:44px;
+  justify-self:start;
+}
+
+.nw-property-rules-list{
+  list-style:disc;
+  padding-left:22px;
+  margin:12px 0;
+  color:var(--ink);
+}
+
+.nw-property-rules-list>li{
+  padding:3px 0;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+
+.nw-onboarding-review-row h4{
+  margin:14px 0 4px;
+}

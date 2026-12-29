@@ -751,3 +751,11 @@ body,
 }
 
 /* END NOOKLY_NAVIGATION_N01C2 */
+
+
+/* NOOKLY_AUTH_NAVIGATION_N15 */
+@media (max-width: 700px) {
+  .app-shell.no-mobile-tabs > main {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}

@@ -129,6 +129,22 @@ function AccountQuickMenu({
         className="nookly-account-dropdown"
         aria-label="Additional navigation"
       >
+        {header && !state.user && (
+          <>
+            <Link to="/" onClick={close}>
+              <House size={18}/><span>Home</span>
+            </Link>
+            <Link to="/explore" onClick={close}>
+              <Search size={18}/><span>Explore</span>
+            </Link>
+            <Link to="/map" onClick={close}>
+              <MapPin size={18}/><span>Map</span>
+            </Link>
+            <Link to="/saved" onClick={close}>
+              <Heart size={18}/><span>Favorites</span>
+            </Link>
+          </>
+        )}
         {state.user ? (
           <Link to="/account" onClick={close}>
             <UserRound size={18}/>
@@ -180,6 +196,7 @@ function AccountQuickMenu({
 }
 
 function BottomNav({ state }: { state: AppState }) {
+  if (!state.user) return null;
   const landlord = isLandlord(state.user);
   return <nav className={landlord ? "mobile-tabs nd-landlord-tabs" : "mobile-tabs"} aria-label="Primary navigation">
     {landlord ? <><NavLink to="/landlord/home" end><House size={21}/><span>Home</span></NavLink><NavLink to="/landlord" end><KeyRound size={21}/><span>Properties</span></NavLink><NavLink to="/landlord/requests"><CalendarDays size={21}/><span>Requests</span></NavLink></> : canBrowse(state.user) ? <>
@@ -193,10 +210,13 @@ function BottomNav({ state }: { state: AppState }) {
 }
 
 function Shell({ children, state }: { children: React.ReactNode; state: AppState }) {
-  const isHomePage = useLocation().pathname === '/' && canBrowse(state.user);
+  const pathname = useLocation().pathname;
+  const isAuthPage = /^\/(sign-in|sign-up)\/?$/.test(pathname);
+  const showTabs = Boolean(state.user) && !isAuthPage;
+  const isHomePage = pathname === '/' && canBrowse(state.user);
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
-  return <div className={`app-shell ${isHomePage ? "nookly-home-shell" : ""}`}>
+  return <div className={`app-shell ${isHomePage ? "nookly-home-shell" : ""} ${showTabs ? "" : "no-mobile-tabs"}`}>
     <header className="topbar"><div className="container topbar-inner">
       <Brand />
       <nav className={`navlinks ${menu ? 'mobile-open' : ''}`} aria-label="Main navigation">
@@ -231,7 +251,7 @@ function Shell({ children, state }: { children: React.ReactNode; state: AppState
     {state.userOffline && <div className="network-notice" role="status">You’re viewing your saved account profile. We’ll verify your sign-in when you reconnect.</div>}
     <main>{children}</main>
     <footer className="site-footer"><div className="container footer-inner"><span>© {new Date().getFullYear()} Nookly · Find your place.</span><span>Nookly Accommodation <small>Version {releaseId}</small></span></div></footer>
-    <BottomNav state={state}/>
+    {showTabs && <BottomNav state={state}/>}
   </div>;
 }
 

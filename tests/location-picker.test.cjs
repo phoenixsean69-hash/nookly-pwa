@@ -1,0 +1,18 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const ts=require('typescript');
+const filename=path.resolve(__dirname,'../src/lib/locationPicker.ts');
+const moduleStub={exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:moduleStub,exports:moduleStub.exports,URL,URLSearchParams,Date,Number,String,Set});
+const x=moduleStub.exports;
+test('valid coordinates preserve zero and numeric strings',()=>{assert.equal(x.validPin(0,'31.2').lat,0);assert.equal(x.validPin('-17.3','31.2').lng,31.2)});
+test('invalid and absent coordinates are never confirmed',()=>{for(const pair of [[null,31],['',31],[false,31],[NaN,31],[91,31],[-17,181]])assert.equal(x.validPin(...pair),null)});
+test('explicit location search is Zimbabwe-only and safely encoded',()=>{const u=new URL(x.searchUrl(' Chipadze & Bindura '));assert.equal(u.searchParams.get('countrycodes'),'zw');assert.equal(u.searchParams.get('limit'),'5');assert.equal(u.searchParams.get('q'),'Chipadze & Bindura')});
+test('search results are filtered and limited to five',()=>{const rows=[null,{lat:'bad',lon:31,display_name:'Bad'},...Array.from({length:8},(_,i)=>({lat:'-17.3',lon:'31.3',display_name:'Place '+i}))];const result=x.parsePlaces(rows);assert.equal(result.length,5);assert.equal(result[0].label,'Place 0');assert.equal(result[0].lat,-17.3)});
+test('empty or invalid search responses return no places',()=>{assert.equal(x.parsePlaces({error:'failed'}).length,0);assert.equal(x.parsePlaces([{lat:0,lon:0}]).length,0)});
+test('reverse lookup uses the selected coordinates',()=>{const u=new URL(x.reverseUrl({lat:-17.3,lng:31.3}));assert.equal(u.searchParams.get('lat'),'-17.3');assert.equal(u.searchParams.get('lon'),'31.3');assert.equal(u.searchParams.get('addressdetails'),'1')});
+test('address suggestions omit empty fields and duplicates',()=>{assert.equal(x.suggestedAddress({address:{house_number:'12',road:'Main Road',suburb:'Bindura',town:'Bindura'}}),'12, Main Road, Bindura');assert.equal(x.suggestedAddress({}), '')});

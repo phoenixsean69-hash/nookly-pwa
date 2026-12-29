@@ -5,13 +5,30 @@ import { Check, LocateFixed, MapPin, Maximize2, Search, X } from 'lucide-react';
 import { defaultPin, lookupPlace, parsePlaces, reverseUrl, searchUrl, suggestedAddress, validPin, type Pin, type Place } from '../lib/locationPicker';
 import '../location-parity.css';
 
-type Layers = { street: L.TileLayer; hybrid: L.LayerGroup };
+const HYBRID_NATIVE_ZOOM = 16;
+
+type Layers = {
+  street: L.TileLayer;
+  hybrid: L.LayerGroup;
+};
+
+function watchHybridErrors(
+  map: L.Map,
+  layers: Layers,
+  fallback: () => void
+) {
+  layers.hybrid.eachLayer(layer => {
+    layer.on('tileerror', () => {
+      if (map.hasLayer(layers.hybrid)) fallback();
+    });
+  });
+}
 function createLayers(): Layers {
   return {
     street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }),
     hybrid: L.layerGroup([
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '&copy; Esri' }),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '&copy; Esri' })
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: HYBRID_NATIVE_ZOOM, attribution: '&copy; Esri' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: HYBRID_NATIVE_ZOOM, attribution: '&copy; Esri' })
     ])
   };
 }
@@ -34,7 +51,14 @@ function MapPreview({ pin, hybrid, onOpen }: { pin: Pin | null; hybrid: boolean;
       if (!map) {
         const point = validPin(lat,lng);
         map = L.map(host, { zoomControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, maxZoom: 19 }).setView(point ? [point.lat,point.lng] : [defaultPin.lat,defaultPin.lng], point ? 16 : 6);
-        applyLayer(map, createLayers(), hybrid);
+        const layers = createLayers();
+        const currentMap = map;
+
+        watchHybridErrors(currentMap,layers,()=>{
+          applyLayer(currentMap,layers,false);
+        });
+
+        applyLayer(currentMap,layers,hybrid);
         if (point) L.marker([point.lat,point.lng], { icon: markerIcon(), interactive: false, keyboard: false }).addTo(map);
       } else map.invalidateSize({ pan: false });
     };
@@ -60,7 +84,7 @@ function LocationPicker({ initial, initialHybrid, onClose, onConfirm }: { initia
   const interacted = useRef(Boolean(initial));
   const request = useRef<AbortController | null>(null);
   const [candidate,setCandidate] = useState<Pin | null>(initial);
-  const [zoomLevel,setZoomLevel] = useState(initial ? 17 : 6);
+  const [zoomLevel,setZoomLevel] = useState(initial ? (initialHybrid ? HYBRID_NATIVE_ZOOM : 17) : 6);
   const [hybrid,setHybrid] = useState(initialHybrid);
   const [query,setQuery] = useState('');
   const [results,setResults] = useState<Place[]>([]);
@@ -75,10 +99,33 @@ function LocationPicker({ initial, initialHybrid, onClose, onConfirm }: { initia
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const start = initial || defaultPin;
-    const m = L.map(el, { zoomControl: false, maxZoom: 19, scrollWheelZoom: true }).setView([start.lat,start.lng],initial ? 17 : 6);
+    const m = L.map(el, { zoomControl: false, maxZoom: 19, scrollWheelZoom: true }).setView([start.lat,start.lng],initial ? (initialHybrid ? HYBRID_NATIVE_ZOOM : 17) : 6);
     map.current = m;
     layers.current = createLayers();
-    applyLayer(m,layers.current,initialHybrid);
+    const activeLayers = layers.current;
+
+    const useStreet = (message:string) => {
+      if (!alive.current) return;
+
+      applyLayer(m,activeLayers,false);
+      setHybrid(false);
+      setNotice(message);
+    };
+
+    watchHybridErrors(m,activeLayers,()=>{
+      useStreet('Satellite imagery is unavailable here. Showing the street map.');
+    });
+
+    applyLayer(m,activeLayers,initialHybrid);
+
+    m.on('zoomend',()=>{
+      if (
+        m.getZoom()>HYBRID_NATIVE_ZOOM &&
+        m.hasLayer(activeLayers.hybrid)
+      ) {
+        useStreet('Street view provides closer location selection.');
+      }
+    });
     L.control.zoom({position:'bottomright'}).addTo(m);
     m.on('dragstart zoomstart', () => { interacted.current = true; });
     m.on('moveend', () => {
@@ -110,8 +157,21 @@ function LocationPicker({ initial, initialHybrid, onClose, onConfirm }: { initia
     setCandidate(p);
   };
   const switchLayer = (next: boolean) => {
-    if (map.current && layers.current) applyLayer(map.current,layers.current,next);
+    const m=map.current;
+    const currentLayers=layers.current;
+
+    if (!m || !currentLayers) return;
+
+    if (next && m.getZoom()>HYBRID_NATIVE_ZOOM) {
+      m.setZoom(HYBRID_NATIVE_ZOOM,{animate:false});
+    }
+
+    applyLayer(m,currentLayers,next);
     setHybrid(next);
+    setNotice(next
+      ? 'Satellite view. Zoom in further for the street map.'
+      : '');
+
   };
   const runLookup = async (url: string) => {
     request.current?.abort();

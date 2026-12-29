@@ -38,6 +38,10 @@ function draftOf(p?:Property):ListingDraft {return p ? {
 
 function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{user:NooklyUser;existing:Property|null;onExit:()=>void;onSaved:()=>Promise<void>;onInventorySaved:(p:Property)=>void;online:boolean}) {
   const [draft,setDraft]=useState<ListingDraft>(()=>draftOf(existing||undefined));
+  const [negotiationEnabled,setNegotiationEnabled]=useState(
+    ()=>asNumber(existing?.priceThreshold)>0
+  );
+
   const [categories,setCategories]=useState<RoomCategoryInput[]>(()=>[initialRoomCategory()]);
   const [confirmed,setConfirmed]=useState(false);
   const [created,setCreated]=useState<Property|null>(null);
@@ -55,13 +59,69 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
   const update=(field:keyof ListingDraft,value:string|number|boolean|null)=>{
     if(field==='type'){
       if(existing||typeof value!=='string'||value===draft.type)return;
-      if(isBoardingType(draft.type)!==isBoardingType(value))setCategories([initialRoomCategory()]);
+      if(isBoardingType(draft.type)!==isBoardingType(value)){
+        setCategories([initialRoomCategory()]);
+        setNegotiationEnabled(false);
+      }
       setConfirmed(false);
       setDraft(p=>newPropertyType(p,value));
       return;
     }
     setDraft(p=>({...p,[field]:value}));
   };
+  const negotiationError=()=>{
+    if(policy.boarding||inventoryManaged)return null;
+
+    if(!Number.isSafeInteger(draft.price)||draft.price<=0){
+      return 'Enter a positive whole-dollar monthly rent.';
+    }
+
+    if(negotiationEnabled&&(
+      !Number.isSafeInteger(draft.priceThreshold)||
+      draft.priceThreshold<=0||
+      draft.priceThreshold>draft.price
+    )){
+      return 'Enter the lowest acceptable monthly rent, no greater than the listed rent.';
+    }
+
+    return null;
+  };
+
+  const negotiationControl=()=>(
+    <div className="nw-wide nw-negotiation">
+      <label className="nw-checkbox">
+        <input
+          type="checkbox"
+          checked={negotiationEnabled}
+          onChange={e=>{
+            setNegotiationEnabled(e.target.checked);
+            if(!e.target.checked)update('priceThreshold',0);
+          }}
+        />
+        Allow rent negotiation
+      </label>
+      {negotiationEnabled?<>
+        <label>
+          Lowest acceptable monthly rent (USD)
+          <input
+            type="number"
+            min={1}
+            max={draft.price}
+            step={1}
+            required
+            value={draft.priceThreshold||''}
+            onChange={e=>update('priceThreshold',Number(e.target.value))}
+          />
+        </label>
+        <p className="nw-small">
+          Rental offers below this amount will not be accepted.
+        </p>
+      </>:<p className="nw-small">
+        Tenants can request this property at the listed rent.
+      </p>}
+    </div>
+  );
+
   const [wizardStep,setWizardStep]=useState(0);
   const [checkingStep,setCheckingStep]=useState(false);
   const [locationVisited,setLocationVisited]=useState(false);
@@ -82,6 +142,9 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
   },[existing,created,draft.propertyName,wizardStep]);
   const save=async(e:FormEvent)=>{
     e.preventDefault();if(busy)return;setError('');
+
+    const pricingProblem=negotiationError();
+    if(pricingProblem){setError(pricingProblem);return;}
     if(roomMode&&(validation||!confirmed)){setError(validation||'Confirm the property is empty.');return;}
     // Legacy scalar fields are compatibility placeholders, not inventory counts.
     const prepared:ListingDraft=roomMode?{...draft,price:Math.min(...categories.map(x=>x.monthlyRentCents))/100,priceThreshold:0,bedrooms:plan.rooms,roomFor:0,totalSlots:0,availableSlots:0,isAvailable:false}:protectedEdit?{...draft,isAvailable:false}:existing?draft:normalizeNewProperty(draft);
@@ -143,11 +206,18 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
   const countInput=(label:string,field:'bedrooms'|'bathrooms')=><div className="nw-adaptive-count"><label htmlFor={'nw-count-'+field}>{label}</label><div className="nw-adaptive-stepper"><button type="button" aria-label={'Decrease '+label.toLowerCase()} disabled={draft[field]<=0} onClick={()=>update(field,Math.max(0,draft[field]-1))}>−</button><input id={'nw-count-'+field} type="number" min={0} step={1} value={draft[field]} onChange={e=>update(field,e.target.value===''?0:Number(e.target.value))}/><button type="button" aria-label={'Increase '+label.toLowerCase()} onClick={()=>update(field,draft[field]+1)}>+</button></div></div>;
   const areaInput=<label>Property area (m², optional)<input type="number" min={0} step={1} value={draft.area||''} placeholder="Enter area if known" onChange={e=>update('area',e.target.value===''?0:Number(e.target.value))}/></label>;
   const goToStep=(next:number)=>{if(next===1)setLocationVisited(true);setError('');setWizardStep(next);};
-  const stepError=(index:number)=>validatePropertyStep(index,{
+  const stepError=(index:number)=>{
+    if(index===4){
+      const problem=negotiationError();
+      if(problem)return problem;
+    }
+
+    return validatePropertyStep(index,{
     draft,roomMode,confirmed,photos,videos,
     roomLayoutError:roomMode?validateInventoryPlan(categories.map(c=>({...c,monthlyRentCents:1,depositCents:0}))):null,
     roomPriceError:validation
-  });
+    });
+  };
   const advance=async(e:FormEvent)=>{
     e.preventDefault();
     if(wizardLock.current||busy||checkingStep)return;
@@ -190,12 +260,12 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       {page(3,<div className="nw-form-grid"><label className="nw-wide">Description<textarea required minLength={15} value={draft.description} onChange={e=>update('description',e.target.value)} placeholder={policy.boarding?'Describe rooms, shared facilities, bills and rules':'Describe the living space, bills, deposit and nearby services'}/></label>
       <FacilityEditor propertyType={draft.type} value={draft.facilities} onChange={v=>update('facilities',v)}/>
 <label>{policy.boarding?'Curfew / rules':'Property rules (optional)'}<input value={draft.curfew} onChange={e=>update('curfew',e.target.value)} placeholder="Optional"/></label></div>)}
-      {page(4,<>{roomMode?<NewPropertyRooms phase="pricing" categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label>Monthly rent for the entire {policy.noun} (USD)<input required type="number" min="1" value={draft.price||''} onChange={e=>update('price',Number(e.target.value))}/></label>}{numberInput('Minimum monthly rental offer (USD, optional)','priceThreshold')}</div>}</>)}
+      {page(4,<>{roomMode?<NewPropertyRooms phase="pricing" categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label>Monthly rent for the entire {policy.noun} (USD)<input required type="number" min="1" value={draft.price||''} onChange={e=>update('price',Number(e.target.value))}/></label>}{negotiationControl()}</div>}</>)}
       {page(5,<div className="nw-onboarding-media"><h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, JFIF, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept={photoAccept} onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
     <h3>Property videos (optional)</h3><p className="nw-small">You may add up to three videos of your property. Each video must be 90 seconds or shorter. Videos at or above 25 MB are compressed automatically before upload. Keep this tab open during compression. Upload actual footage of the property, not a photo slideshow.</p>
     <div className="nw-photo-grid">{videoFields.map((field,i)=><label key={field}><span>Video {i+1}</span>{draft[field]&&!videos[i]&&<video controls preload="metadata" src={draft[field]} style={{width:'100%',maxHeight:120}}/>}<input type="file" accept="video/mp4,video/webm" onChange={e=>setVideos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{videos[i]&&<small>{videos[i]?.name}</small>}</label>)}</div></div>)}
       {page(6,<div className="nw-onboarding-review">
-        {[['Property',draft.propertyName+' | '+draft.type],['Location',draft.address],['Accommodation',roomMode?plan.rooms+' rooms, '+plan.beds+' beds | '+categories.map(c=>c.name+' ('+c.roomCount+' rooms, '+c.capacity+' people per room)').join('; '):accommodationSummary(draft)],['Facilities and description',[draft.description,draft.facilities&&'Facilities: '+draft.facilities,draft.curfew&&'Rules: '+draft.curfew].filter(Boolean).join(' | ')],['Pricing',roomMode?categories.map(c=>c.name+': '+moneyLabel(c.monthlyRentCents/100)+' per person/month, '+moneyLabel(c.depositCents/100)+' deposit').join(' | '):moneyLabel(draft.price)+' per month for the entire '+policy.noun+(draft.priceThreshold?' | Minimum offer: '+moneyLabel(draft.priceThreshold):'')],['Photos and videos',[photos.filter(Boolean).length+' photos, '+videos.filter(Boolean).length+' videos',...photos.flatMap(f=>f?[f.name]:[]),...videos.flatMap(f=>f?[f.name]:[])].join(' | ')]].map(([label,value],i)=><div className="nw-onboarding-review-row" key={label}><div><strong>{label}</strong><p>{value}</p></div><button type="button" className="btn outline-btn" onClick={()=>goToStep(i)}>Edit</button></div>)}
+        {[['Property',draft.propertyName+' | '+draft.type],['Location',draft.address],['Accommodation',roomMode?plan.rooms+' rooms, '+plan.beds+' beds | '+categories.map(c=>c.name+' ('+c.roomCount+' rooms, '+c.capacity+' people per room)').join('; '):accommodationSummary(draft)],['Facilities and description',[draft.description,draft.facilities&&'Facilities: '+draft.facilities,draft.curfew&&'Rules: '+draft.curfew].filter(Boolean).join(' | ')],['Pricing',roomMode?categories.map(c=>c.name+': '+moneyLabel(c.monthlyRentCents/100)+' per person/month, '+moneyLabel(c.depositCents/100)+' deposit').join(' | '):moneyLabel(draft.price)+' per month for the entire '+policy.noun+(negotiationEnabled?' | Negotiable from '+moneyLabel(draft.priceThreshold):' | Fixed rent')],['Photos and videos',[photos.filter(Boolean).length+' photos, '+videos.filter(Boolean).length+' videos',...photos.flatMap(f=>f?[f.name]:[]),...videos.flatMap(f=>f?[f.name]:[])].join(' | ')]].map(([label,value],i)=><div className="nw-onboarding-review-row" key={label}><div><strong>{label}</strong><p>{value}</p></div><button type="button" className="btn outline-btn" onClick={()=>goToStep(i)}>Edit</button></div>)}
         {roomMode?<><p className="nw-small">Your property and rooms will be saved as a paused listing.</p><label className="nw-checkbox"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm this property has no existing tenants, reservations or applications to reconcile.</label></>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label className="nw-wide nw-checkbox"><input type="checkbox" checked={draft.isAvailable} onChange={e=>update('isAvailable',e.target.checked)}/> Publish as available{draft.totalSlots>0&&draft.availableSlots===0?' (will be marked full)':''}</label>}{protectedEdit&&<p className="nw-wide nw-small">Room inventory is managed in Manage rooms. This draft must remain paused.</p>}</div>}
       </div>)}
       {created&&<p className="nw-alert">Your property is saved. Retry room setup or open Manage rooms. Do not create another property.</p>}
@@ -219,7 +289,9 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
       {areaInput}
       {legacyBoardingEdit&&<>{numberInput('Total beds','totalSlots')}{numberInput('Available beds','availableSlots')}</>}
       {!policy.boarding&&draft.totalSlots>0&&<p className="nw-small nw-wide">Existing bed allocations are preserved. Contact support before changing how this property is rented.</p>}
-      {!inventoryManaged&&numberInput('Minimum monthly rental offer (USD, optional)','priceThreshold')}
+      {!inventoryManaged&&(policy.boarding
+    ?numberInput('Minimum monthly rental offer (USD, optional)','priceThreshold')
+    :negotiationControl())}
       <label>{policy.boarding?'Curfew / rules':'Property rules (optional)'}<input value={draft.curfew} onChange={e=>update('curfew',e.target.value)} placeholder="Optional"/></label>
       {!inventoryManaged&&<label className="nw-wide nw-checkbox"><input type="checkbox" checked={draft.isAvailable} onChange={e=>update('isAvailable',e.target.checked)}/> Publish as available{draft.totalSlots>0&&draft.availableSlots===0?' (will be marked full)':''}</label>}{protectedEdit&&<p className="nw-wide nw-small">This property must remain paused.</p>}
     </div>

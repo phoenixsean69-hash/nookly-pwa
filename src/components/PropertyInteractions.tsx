@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, CheckCircle2, Heart, Mail, MessageSquare, Phone, Send, Star, Users, Eye } from 'lucide-react';
 import { databases, Query, requireSetting, settings } from '../lib/appwrite';
-import { asNumber, countLikes, likedByMe, messageOf, postReview, readReviews, recordPropertyView, submitRentalRequest, summarizeReviews, togglePropertyLike, type RequestDraft } from '../lib/propertyWorkflows';
+import { isFixedMonthlyRent, advertisedMonthlyRent, asNumber, countLikes, likedByMe, messageOf, postReview, readReviews, recordPropertyView, submitRentalRequest, summarizeReviews, togglePropertyLike, type RequestDraft } from '../lib/propertyWorkflows';
 import type { NooklyUser, Property } from '../types';
 import { isTenant } from '../lib/userModes';
 
@@ -82,9 +82,12 @@ export function PropertyEnquiry({property,user,online}:{property:Property;user:N
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
   const [contacts,setContacts]=useState<{name:string;phone:string;email:string}>({name:property.creatorName||'',phone:property.creatorPhone||'',email:property.creatorEmail||''});
-  const [draft,setDraft]=useState<RequestDraft>({proposedPrice:asNumber(property.price),message:'',moveInDate:'',leaseDuration:'',questions:[]});
+  const fixedRent=isFixedMonthlyRent(property);
+  const currentRent=advertisedMonthlyRent(property);
+
+  const [draft,setDraft]=useState<RequestDraft>({proposedPrice:currentRent,message:'',moveInDate:'',leaseDuration:'',questions:[]});
   const own=Boolean(user&&(property.creatorId===user.accountId||property.creatorId===user.$id));
-  useEffect(()=>{setOpen(false);setNotice('');setError('');setDraft({proposedPrice:asNumber(property.price),message:'',moveInDate:'',leaseDuration:'',questions:[]});setContacts({name:property.creatorName||'',phone:property.creatorPhone||'',email:property.creatorEmail||''});},[property.$id]);
+  useEffect(()=>{setOpen(false);setNotice('');setError('');setDraft({proposedPrice:currentRent,message:'',moveInDate:'',leaseDuration:'',questions:[]});setContacts({name:property.creatorName||'',phone:property.creatorPhone||'',email:property.creatorEmail||''});},[property.$id]);
   useEffect(()=>{if(!user||!isTenant(user)||!online||own||(!property.creatorId&&!property.agent))return;let active=true;
     // Mobile resolves creatorId (account ID) from users. Only do so for authenticated renters.
     void (async()=>{
@@ -99,14 +102,28 @@ export function PropertyEnquiry({property,user,online}:{property:Property;user:N
   },[property.$id,property.creatorId,user?.accountId,online,own]);
   const unavailable=property.isAvailable===false||(asNumber(property.totalSlots)>0&&asNumber(property.availableSlots)<=0);
   const submit=async(e:FormEvent)=>{e.preventDefault();if(!user||!isTenant(user)||own||!online||unavailable)return;setBusy(true);setError('');setNotice('');
-    try{await submitRentalRequest(user,property.$id,draft);setNotice('Your rental request was saved. Follow its progress in My Requests.');setOpen(false);}catch(err){setError(messageOf(err,'request'))}finally{setBusy(false)}
+    try{await submitRentalRequest(
+      user,
+      property.$id,
+      fixedRent?{...draft,proposedPrice:currentRent}:draft
+    );setNotice('Your rental request was saved. Follow its progress in My Requests.');setOpen(false);}catch(err){setError(messageOf(err,'request'))}finally{setBusy(false)}
   };
   if(user&&!isTenant(user))return <p className="booking-note">Rental requests are available to tenant accounts.</p>;
   return <div className="nw-enquiry">
     {unavailable&&<p className="nw-alert">This listing is currently marked unavailable. Contact the landlord to confirm future vacancies.</p>}
     {user && !own && (contacts.phone||contacts.email)&&<div className="nw-owner"><p className="nw-small">Contact listed property owner{contacts.name?` · ${contacts.name}`:''}</p><div className="nw-inline-actions">{contacts.phone&&<a href={`tel:${contacts.phone.replace(/[^0-9+]/g,'')}`} className="btn outline-btn"><Phone size={15}/>Call</a>}{contacts.email&&<a href={`mailto:${encodeURIComponent(contacts.email)}?subject=${encodeURIComponent('Nookly enquiry: '+(property.propertyName||'Property'))}`} className="btn outline-btn"><Mail size={15}/>Email</a>}</div></div>}
     {!user?<><p className="booking-note">Browse freely. Sign in to contact the owner and submit a rental request.</p><Link className="btn btn-wide" to={`/sign-in?returnTo=${encodeURIComponent('/properties/'+property.$id)}`}><Send size={17}/> Sign in to enquire</Link></>:own?<p className="booking-note">This is your listing. Manage rental applications in your landlord workspace.</p>:<><button className="btn btn-wide" disabled={!online||unavailable} onClick={()=>setOpen(x=>!x)} type="button"><MessageSquare size={17}/>{open?'Close form':'Request to rent / arrange viewing'}</button>
-    {open&&<form className="nw-request-form" onSubmit={e=>void submit(e)}><label>{isBoardingType(property.type)?'Proposed monthly rent per person (USD)':'Proposed monthly rent (USD)'}<input type="number" min={1} required value={draft.proposedPrice} onChange={e=>setDraft(x=>({...x,proposedPrice:Number(e.target.value)}))}/></label><label>Preferred move-in date<input type="date" value={draft.moveInDate} onChange={e=>setDraft(x=>({...x,moveInDate:e.target.value}))}/></label><label>Lease duration<select value={draft.leaseDuration} onChange={e=>setDraft(x=>({...x,leaseDuration:e.target.value}))}><option value="">Not decided</option><option value="1 month">1 month</option><option value="3 months">3 months</option><option value="6 months">6 months</option><option value="12 months">12 months</option><option value="Flexible">Flexible</option></select></label><label>Message to landlord<textarea minLength={10} maxLength={1500} required value={draft.message} onChange={e=>setDraft(x=>({...x,message:e.target.value}))} placeholder="Introduce yourself, ask about viewing times, and confirm deposits or house rules"/></label><button type="submit" className="btn" disabled={busy||!online}>{busy?'Sending…':'Send rental request'}<ArrowRight size={16}/></button></form>}
+    {open&&<form className="nw-request-form" onSubmit={e=>void submit(e)}><label>{fixedRent?'Monthly rent (USD)':isBoardingType(property.type)?'Proposed monthly rent per person (USD)':'Your monthly rental offer (USD)'}
+    <input
+      type="number"
+      min={fixedRent?currentRent:Math.max(1,asNumber(property.priceThreshold))}
+      required
+      readOnly={fixedRent}
+      value={fixedRent?currentRent:draft.proposedPrice}
+      onChange={e=>setDraft(x=>({...x,proposedPrice:Number(e.target.value)}))}
+    />
+  </label>
+  {fixedRent?<p className="nw-small">Fixed rent.</p>:null}<label>Preferred move-in date<input type="date" value={draft.moveInDate} onChange={e=>setDraft(x=>({...x,moveInDate:e.target.value}))}/></label><label>Lease duration<select value={draft.leaseDuration} onChange={e=>setDraft(x=>({...x,leaseDuration:e.target.value}))}><option value="">Not decided</option><option value="1 month">1 month</option><option value="3 months">3 months</option><option value="6 months">6 months</option><option value="12 months">12 months</option><option value="Flexible">Flexible</option></select></label><label>Message to landlord<textarea minLength={10} maxLength={1500} required value={draft.message} onChange={e=>setDraft(x=>({...x,message:e.target.value}))} placeholder="Introduce yourself, ask about viewing times, and confirm deposits or house rules"/></label><button type="submit" className="btn" disabled={busy||!online}>{busy?'Sending…':'Send rental request'}<ArrowRight size={16}/></button></form>}
     <Link className="nw-small nw-my-requests" to="/my-requests"><CalendarDays size={14}/> My rental requests</Link></>}
     {notice&&<InlineNotice tone="success">{notice}</InlineNotice>}
     {error&&<InlineNotice tone="error">{error}</InlineNotice>}

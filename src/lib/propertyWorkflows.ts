@@ -232,6 +232,23 @@ export type RentalRequest = {
   proposedPrice:number; originalPrice?:number; message?:string; moveInDate?:string;
   leaseDuration?:string; questions?:string; $createdAt?:string;
 };
+export function isWholeUnitRental(type?:string):boolean {
+  return ['house','apartment','cottage','duplex','studio','luxury']
+    .includes((type||'').trim().toLowerCase());
+}
+
+export function advertisedMonthlyRent(property:Property):number {
+  const original=asNumber(property.price);
+  const discounted=asNumber(property.new_price);
+
+  return discounted>0?discounted:original;
+}
+
+export function isFixedMonthlyRent(property:Property):boolean {
+  return isWholeUnitRental(property.type)&&
+    asNumber(property.priceThreshold)<=0;
+}
+
 export type RequestDraft = { proposedPrice:number; message:string; moveInDate:string; leaseDuration:string; questions:string[] };
 
 export async function listMyRentalRequests(user:NooklyUser):Promise<RentalRequest[]>{
@@ -245,6 +262,17 @@ export async function submitRentalRequest(user:NooklyUser,propertyId:string,draf
   const p=await propertyById(propertyId);
   if(p.isAvailable===false || (asNumber(p.totalSlots)>0 && asNumber(p.availableSlots)<=0)) throw new Error('This property is not currently accepting new enquiries.');
   if(!Number.isFinite(draft.proposedPrice)||draft.proposedPrice<=0) throw new Error('Enter a valid proposed monthly rent.');
+
+  if(isWholeUnitRental(p.type)){
+    if(!Number.isSafeInteger(draft.proposedPrice)){
+      throw new Error('Enter a whole-dollar rental amount.');
+    }
+
+    if(isFixedMonthlyRent(p)&&
+       draft.proposedPrice!==advertisedMonthlyRent(p)){
+      throw new Error('This property has fixed rent. Refresh the listing to use its current price.');
+    }
+  }
   if(draft.message.trim().length<10 || draft.message.trim().length>1500)throw new Error('Tell the landlord about your enquiry (10–1,500 characters).');
   if(asNumber(p.priceThreshold)>0 && draft.proposedPrice<asNumber(p.priceThreshold)) throw new Error('This landlord requires a minimum rental offer of $'+asNumber(p.priceThreshold)+'.');
   const existing=await databases.listDocuments({databaseId:db(),collectionId:requestsId(),queries:[Query.equal('tenantId',user.accountId),Query.equal('propertyId',propertyId),Query.limit(10)]});
@@ -255,7 +283,7 @@ export async function submitRentalRequest(user:NooklyUser,propertyId:string,draf
     Permission.read(Role.user(p.creatorId)),Permission.update(Role.user(p.creatorId)),
   ],data:{
     propertyId,propertyName:p.propertyName||'Property',tenantId:user.accountId,tenantName:user.name,tenantEmail:user.email,
-    tenantPhone:user.phone||'',tenantAvatar:user.avatar||'',status:'pending',proposedPrice:draft.proposedPrice,originalPrice:asNumber(p.price),
+    tenantPhone:user.phone||'',tenantAvatar:user.avatar||'',status:'pending',proposedPrice:draft.proposedPrice,originalPrice:isWholeUnitRental(p.type)?advertisedMonthlyRent(p):asNumber(p.price),
     message:draft.message.trim(),moveInDate:draft.moveInDate,leaseDuration:draft.leaseDuration,questions:JSON.stringify(draft.questions),
   }});
   // Mobile attempts tenant-profile and push updates as secondary operations.

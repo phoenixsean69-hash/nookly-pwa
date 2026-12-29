@@ -25,3 +25,33 @@
 
 /* NOOKLY_ADAPTIVE_PROPERTY_N21 */
 .nw-adaptive-count{display:grid;gap:8px;min-width:0}.nw-adaptive-stepper{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;align-items:center;gap:8px}.nw-adaptive-stepper button{height:46px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:22px}.nw-onboarding .nw-adaptive-stepper input{text-align:center;appearance:textfield;-moz-appearance:textfield}.nw-adaptive-stepper input::-webkit-inner-spin-button,.nw-adaptive-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.nw-adaptive-stepper button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+
+/* NOOKLY_N23_NEGOTIATION */
+.nw-negotiation{
+  display:grid;
+  gap:14px;
+  border-top:1px solid var(--line);
+  padding-top:18px;
+  margin-top:4px;
+}
+
+.nw-negotiation label{
+  font-size:14px;
+}
+
+.nw-negotiation .nw-checkbox{
+  min-height:36px;
+}
+
+.nw-negotiation .nw-checkbox input{
+  width:20px!important;
+  height:20px;
+  min-height:0;
+  flex:none;
+}
+
+.nw-negotiation p{
+  margin:0;
+  line-height:1.6;
+}

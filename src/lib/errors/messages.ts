@@ -46,6 +46,8 @@ export const knownMessages: Readonly<Record<string,string>> = {
   "Choose an MP4 or WebM tour smaller than 25 MB.": "Choose an MP4 or WebM video that is 25 MB or smaller.",
   "Use a tenant account to enquire about this accommodation.": "Use a tenant account to enquire about accommodation.",
   "This property is not currently accepting new enquiries.": "This property isn’t accepting new rental requests right now.",
+  "Enter a whole-dollar rental amount.": "Enter your rental amount in whole US dollars.",
+  "This property has fixed rent. Refresh the listing to use its current price.": "This property has fixed rent. Refresh the listing to use its current price.",
   "Enter a valid proposed monthly rent.": "Enter a monthly rental offer greater than $0.",
   "Tell the landlord about your enquiry (10–1,500 characters).": "Write a message to the landlord between 10 and 1,500 characters.",
   "You already have an active request for this property. Check My Requests.": "You already have an active request for this property. View it in My Requests.",

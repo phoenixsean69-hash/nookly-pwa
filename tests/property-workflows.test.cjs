@@ -52,3 +52,82 @@ test('landlord can create listing with correct creator references',async()=>{con
 test('only landlord owner can edit listings',async()=>{const x=harness();await assert.rejects(()=>x.editListing(user,'p1',{...draft,availableSlots:1}),/Landlord access required/)});
 test('landlord response updates request and bed count',async()=>{const x=harness({sessionId:'landlord01',marker:'landlord01'});const req={$id:'req1',propertyId:'p1',propertyName:'Rooms',tenantId:'tenant01',status:'pending'};x.stored.set('requests:req1',req);const result=await x.updateRentalRequest(landlord,req,[x.stored.get('properties:p1')],'approved');assert.equal(result.status,'approved');assert.equal(x.stored.get('properties:p1').availableSlots,1);assert.equal(x.stored.get('requests:req1').status,'approved')});
 test('repeat approval cannot consume another bed',async()=>{const x=harness({sessionId:'landlord01',marker:'landlord01'});const req={$id:'req1',propertyId:'p1',status:'approved'};x.stored.set('requests:req1',req);await assert.rejects(()=>x.updateRentalRequest(landlord,req,[x.stored.get('properties:p1')],'approved'),/no longer pending/)});
+
+
+test('N23 whole-unit fixed rent rejects alternative offers',async()=>{
+  const x=harness({
+    property:{type:'House',price:300,priceThreshold:0,
+      totalSlots:0,availableSlots:0}
+  });
+
+  await assert.rejects(
+    ()=>x.submitRentalRequest(user,'p1',{
+      proposedPrice:250,
+      message:'I would like a viewing.',
+      moveInDate:'',leaseDuration:'',questions:[]
+    }),
+    /fixed rent/
+  );
+});
+
+test('N23 fixed rent accepts the advertised amount',async()=>{
+  const x=harness({
+    property:{type:'House',price:300,priceThreshold:0,
+      totalSlots:0,availableSlots:0}
+  });
+
+  const result=await x.submitRentalRequest(user,'p1',{
+    proposedPrice:300,
+    message:'I would like a viewing.',
+    moveInDate:'',leaseDuration:'',questions:[]
+  });
+
+  assert.equal(result.proposedPrice,300);
+});
+
+test('N23 negotiable house rejects offers below the floor',async()=>{
+  const x=harness({
+    property:{type:'House',price:300,priceThreshold:250,
+      totalSlots:0,availableSlots:0}
+  });
+
+  await assert.rejects(
+    ()=>x.submitRentalRequest(user,'p1',{
+      proposedPrice:200,
+      message:'I would like a viewing.',
+      moveInDate:'',leaseDuration:'',questions:[]
+    }),
+    /minimum rental offer/
+  );
+});
+
+test('N23 negotiable house accepts an offer at the floor',async()=>{
+  const x=harness({
+    property:{type:'House',price:300,priceThreshold:250,
+      totalSlots:0,availableSlots:0}
+  });
+
+  const result=await x.submitRentalRequest(user,'p1',{
+    proposedPrice:250,
+    message:'I would like a viewing.',
+    moveInDate:'',leaseDuration:'',questions:[]
+  });
+
+  assert.equal(result.proposedPrice,250);
+});
+
+test('N23 fixed rent uses the current advertised discount',()=>{
+  const x=harness();
+
+  assert.equal(x.advertisedMonthlyRent({
+    type:'House',price:300,new_price:280
+  }),280);
+
+  assert.equal(x.isFixedMonthlyRent({
+    type:'House',priceThreshold:0
+  }),true);
+
+  assert.equal(x.isFixedMonthlyRent({
+    type:'Boarding',priceThreshold:0
+  }),false);
+});

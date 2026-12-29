@@ -1,6 +1,8 @@
 import { InlineNotice } from './feedback/InlineNotice';
+import { propertySteps, validatePropertyStep } from '../lib/propertyOnboarding';
+import '../property-onboarding.css';
 import { useLiveRevision } from '../lib/liveEvents';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 // nookly-listing-parity-v1
 import PropertyLocationEditor from './PropertyLocationEditor';
@@ -46,9 +48,27 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
   const [photos,setPhotos]=useState<(File|null)[]>([null,null,null]);
   const [videos,setVideos]=useState<(File|null)[]>([null,null,null]);
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [stage,setStage]=useState('');
-  const update=(field:keyof ListingDraft,value:string|number|boolean|null)=>setDraft(p=>({...p,[field]:value}));
+  const update=(field:keyof ListingDraft,value:string|number|boolean|null)=>{if(field==='type')setConfirmed(false);setDraft(p=>({...p,[field]:value}));};
+  const [wizardStep,setWizardStep]=useState(0);
+  const [checkingStep,setCheckingStep]=useState(false);
+  const [locationVisited,setLocationVisited]=useState(false);
+  const wizardLock=useRef(false);
+  const wizardHeading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{
+    if(existing)return;
+    wizardHeading.current?.focus({preventScroll:true});
+    window.scrollTo(0,0);
+    // Leaflet recalculates its size after the location page becomes visible.
+    if(wizardStep===1){const id=requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));return()=>cancelAnimationFrame(id);}
+  },[wizardStep,existing]);
+  useEffect(()=>{
+    if(existing||created||(!draft.propertyName.trim()&&wizardStep===0))return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return()=>window.removeEventListener('beforeunload',warn);
+  },[existing,created,draft.propertyName,wizardStep]);
   const save=async(e:FormEvent)=>{
-    e.preventDefault();setError('');
+    e.preventDefault();if(busy)return;setError('');
     if(roomMode&&(validation||!confirmed)){setError(validation||'Confirm the property is empty.');return;}
     // Legacy scalar fields are compatibility placeholders, not inventory counts.
     const prepared:ListingDraft=roomMode?{...draft,price:Math.min(...categories.map(x=>x.monthlyRentCents))/100,priceThreshold:0,bedrooms:plan.rooms,roomFor:0,totalSlots:0,availableSlots:0,isAvailable:false}:protectedEdit?{...draft,isAvailable:false}:draft;
@@ -88,6 +108,66 @@ function ListingEditor({user,existing,onExit,onSaved,onInventorySaved,online}:{u
     }catch(err){setError(messageOf(err,'listingWrite'))}finally{setBusy(false);setStage('')}
   };
   const numberInput=(label:string,field:keyof ListingDraft,min=0)=><label>{label}<input type="number" min={min} step={1} value={String(draft[field]??'')} onChange={e=>update(field,Math.max(0,Number(e.target.value)))} /></label>;
+  const goToStep=(next:number)=>{if(next===1)setLocationVisited(true);setError('');setWizardStep(next);};
+  const stepError=(index:number)=>validatePropertyStep(index,{
+    draft,roomMode,confirmed,photos,videos,
+    roomLayoutError:roomMode?validateInventoryPlan(categories.map(c=>({...c,monthlyRentCents:1,depositCents:0}))):null,
+    roomPriceError:validation
+  });
+  const advance=async(e:FormEvent)=>{
+    e.preventDefault();
+    if(wizardLock.current||busy||checkingStep)return;
+    wizardLock.current=true;
+    setError('');
+    try{
+      if(created){await save(e);return;}
+      const last=wizardStep===6;
+      const indexes=last?[0,1,2,3,4,5,6]:[wizardStep];
+      for(const index of indexes){
+        const problem=stepError(index);
+        if(problem){goToStep(index);setError(problem);return;}
+      }
+      if(wizardStep===5){
+        setCheckingStep(true);
+        try{await validateVerificationMedia(photos,videos,draft,true);}
+        catch(err){setError(messageOf(err,'listingWrite'));return;}
+      }
+      if(last){await save(e);return;}
+      goToStep(wizardStep+1);
+    }finally{setCheckingStep(false);wizardLock.current=false;}
+  };
+  const page=(index:number,content:React.ReactNode)=>
+    <fieldset key={index} className="nw-onboarding-step" hidden={wizardStep!==index} disabled={busy||checkingStep||!!created||wizardStep!==index}>{content}</fieldset>;
+  const moneyLabel=(value:number)=>'$'+value.toLocaleString('en-ZW',{maximumFractionDigits:2});
+  if(!existing)return <section className="nw-onboarding" aria-label="Add property">
+    <header className="nw-onboarding-top"><span className="nw-onboarding-brand">nookly<span>.</span></span><span className="nw-onboarding-count">Step {wizardStep+1} of {propertySteps.length}</span><button type="button" className="btn outline-btn" disabled={busy||checkingStep} onClick={()=>{if(created){onInventorySaved(created);return;}if(window.confirm('Leave property setup? Information entered here will be lost.'))onExit();}}>Close</button></header>
+    <div className="nw-onboarding-progress" role="progressbar" aria-label="Property setup progress" aria-valuemin={0} aria-valuemax={7} aria-valuenow={wizardStep+1}>{propertySteps.map((item,i)=><span key={item.title} className={i<=wizardStep?'filled':''}/>)}</div>
+    <div className="nw-onboarding-heading"><span className="section-kicker">{propertySteps[wizardStep].label}</span><h1 ref={wizardHeading} tabIndex={-1}>{propertySteps[wizardStep].title}</h1><p>{propertySteps[wizardStep].description}</p></div>
+    <form noValidate onSubmit={e=>void advance(e)}>
+      {page(0,<div className="nw-form-grid"><label className="nw-wide">Property name<input required minLength={3} value={draft.propertyName} onChange={e=>update('propertyName',e.target.value)} placeholder="Enter property name"/></label>
+      <label>Property type<select disabled={protectedEdit} value={draft.type} onChange={e=>update('type',e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select></label></div>)}
+      {page(1,<div className="nw-form-grid">{locationVisited&&<PropertyLocationEditor latitude={draft.latitude} longitude={draft.longitude} address={draft.address} onAddress={v=>update('address',v)} onChange={(lat,lng)=>setDraft(d=>({...d,latitude:lat,longitude:lng}))}/>}</div>)}
+      {page(2,<><div className="nw-form-grid">{!roomMode&&!protectedEdit&&numberInput('Bedrooms','bedrooms')}{!protectedEdit&&numberInput(roomMode?'Shared bathrooms':'Bathrooms','bathrooms')}{roomMode&&<p className="nw-small">Total bathrooms: {draft.bathrooms+categories.reduce((n,c)=>n+(c.hasEnsuite===true&&Number.isFinite(c.roomCount)?c.roomCount:0),0)} (shared + en-suite)</p>}{protectedEdit&&<p className="nw-small">Bathroom totals are maintained by room inventory. Current total: {draft.bathrooms}</p>}
+      {!roomMode&&!protectedEdit&&numberInput('Room for (people)','roomFor')}{numberInput('Area (m²)','area')}
+        {!roomMode&&<>{numberInput('Total beds / slots (0 for whole unit)','totalSlots')}{numberInput('Available beds / slots','availableSlots')}</>}
+      </div>{roomMode&&<NewPropertyRooms phase="layout" categories={categories} onChange={next=>{setCategories(next);setConfirmed(false);}} confirmed={confirmed} onConfirm={setConfirmed}/>}</>)}
+      {page(3,<div className="nw-form-grid"><label className="nw-wide">Description<textarea required minLength={15} value={draft.description} onChange={e=>update('description',e.target.value)} placeholder="Describe your rooms, bills, rules, deposit and nearby services"/></label>
+      <FacilityEditor value={draft.facilities} onChange={v=>update('facilities',v)}/>
+<label>Curfew / rules<input value={draft.curfew} onChange={e=>update('curfew',e.target.value)} placeholder="Optional"/></label></div>)}
+      {page(4,<>{roomMode?<NewPropertyRooms phase="pricing" categories={categories} onChange={setCategories} confirmed={confirmed} onConfirm={setConfirmed}/>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label>Monthly rent (USD)<input required type="number" min="1" value={draft.price||''} onChange={e=>update('price',Number(e.target.value))}/></label>}{numberInput('Minimum rental offer (USD, 0 for none)','priceThreshold')}</div>}</>)}
+      {page(5,<div className="nw-onboarding-media"><h3>Property photos (required)</h3><p className="nw-small">Add at least one and up to three JPG, PNG or WebP photos, 5 MB each.</p><div className="nw-photo-grid">{photoFields.map((field,i)=><label key={field}><span>Photo {i+1}</span>{draft[field]&&!photos[i]&&<img src={draft[field]} alt={`Current property photo ${i+1}`}/>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhotos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{photos[i]&&<small>{photos[i]?.name}</small>}</label>)}</div>
+    <h3>Property videos (optional)</h3><p className="nw-small">You may add up to three videos of your property. Each video must be 90 seconds or shorter. Videos at or above 25 MB are compressed automatically before upload. Keep this tab open during compression. Upload actual footage of the property, not a photo slideshow.</p>
+    <div className="nw-photo-grid">{videoFields.map((field,i)=><label key={field}><span>Video {i+1}</span>{draft[field]&&!videos[i]&&<video controls preload="metadata" src={draft[field]} style={{width:'100%',maxHeight:120}}/>}<input type="file" accept="video/mp4,video/webm" onChange={e=>setVideos(x=>x.map((v,n)=>n===i?(e.target.files?.[0]||null):v))}/>{videos[i]&&<small>{videos[i]?.name}</small>}</label>)}</div></div>)}
+      {page(6,<div className="nw-onboarding-review">
+        {[['Property',draft.propertyName+' | '+draft.type],['Location',draft.address],['Accommodation',roomMode?plan.rooms+' rooms, '+plan.beds+' beds | '+categories.map(c=>c.name+' ('+c.roomCount+' rooms, '+c.capacity+' people per room)').join('; '):draft.bedrooms+' bedrooms, '+draft.bathrooms+' bathrooms, '+draft.roomFor+' people'+(draft.totalSlots?' | '+draft.availableSlots+' of '+draft.totalSlots+' beds available':'')],['Facilities and description',[draft.description,draft.facilities&&'Facilities: '+draft.facilities,draft.curfew&&'Rules: '+draft.curfew].filter(Boolean).join(' | ')],['Pricing',roomMode?categories.map(c=>c.name+': '+moneyLabel(c.monthlyRentCents/100)+' per person/month, '+moneyLabel(c.depositCents/100)+' deposit').join(' | '):moneyLabel(draft.price)+' per month'+(draft.priceThreshold?' | Minimum offer: '+moneyLabel(draft.priceThreshold):'')],['Photos and videos',[photos.filter(Boolean).length+' photos, '+videos.filter(Boolean).length+' videos',...photos.flatMap(f=>f?[f.name]:[]),...videos.flatMap(f=>f?[f.name]:[])].join(' | ')]].map(([label,value],i)=><div className="nw-onboarding-review-row" key={label}><div><strong>{label}</strong><p>{value}</p></div><button type="button" className="btn outline-btn" onClick={()=>goToStep(i)}>Edit</button></div>)}
+        {roomMode?<><p className="nw-small">Your property and rooms will be saved as a paused listing.</p><label className="nw-checkbox"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm this property has no existing tenants, reservations or applications to reconcile.</label></>:<div className="nw-form-grid">{!roomMode&&!protectedEdit&&<label className="nw-wide nw-checkbox"><input type="checkbox" checked={draft.isAvailable} onChange={e=>update('isAvailable',e.target.checked)}/> Publish as available{draft.totalSlots>0&&draft.availableSlots===0?' (will be marked full)':''}</label>}{protectedEdit&&<p className="nw-wide nw-small">Room inventory is managed in Manage rooms. This draft must remain paused.</p>}</div>}
+      </div>)}
+      {created&&<p className="nw-alert">Your property is saved. Retry room setup or open Manage rooms. Do not create another property.</p>}
+      {error&&<InlineNotice tone="error">{error}</InlineNotice>}
+      {!online&&<p className="nw-alert">You can continue entering details offline. Reconnect to save your property.</p>}
+      <div className="nw-onboarding-actions"><button type="button" className="btn outline-btn" disabled={wizardStep===0||busy||checkingStep||!!created} onClick={()=>goToStep(wizardStep-1)}>Back</button><button type="submit" className="btn" disabled={busy||checkingStep||(wizardStep===6&&!online)}>{busy?stage:checkingStep?'Checking media...':created?'Retry room setup':wizardStep<6?'Continue':roomMode?'Create property & rooms':draft.isAvailable&&(!draft.totalSlots||draft.availableSlots>0)?'Publish property':'Save property'}{!busy&&!checkingStep&&wizardStep<6&&<span aria-hidden="true">→</span>}</button>{created&&<button type="button" className="btn outline-btn" disabled={busy} onClick={()=>onInventorySaved(created)}>Manage rooms</button>}</div>
+    </form>
+  </section>;
   return <section className="nw-panel nw-listing-editor"><div className="nw-title-row"><div><span className="section-kicker">LANDLORD LISTINGS</span><h2>{existing?'Edit property':'Add new accommodation'}</h2><p>Add and manage your accommodation listings.</p></div><button className="btn outline-btn" onClick={()=>{if(created)onInventorySaved(created);else onExit()}} disabled={busy} type="button"><X size={16}/>Close</button></div>
     <form onSubmit={e=>void save(e)}><fieldset className="nri-property-fields" disabled={busy||!!created}><div className="nw-form-grid">
       <label className="nw-wide">Property name<input required minLength={3} value={draft.propertyName} onChange={e=>update('propertyName',e.target.value)} placeholder="Enter property name"/></label>

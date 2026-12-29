@@ -1,0 +1,16 @@
+ 'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');const ts=require('typescript');
+const file=path.join(__dirname,'../src/lib/propertyOnboarding.ts');const moduleBox={exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:moduleBox,exports:moduleBox.exports});
+const {validatePropertyStep:v,propertySteps}=moduleBox.exports;
+const draft={propertyName:'Property name',type:'House',latitude:-17,longitude:31,address:'Actual address',description:'A suitable accommodation description.',area:0,bathrooms:1,bedrooms:1,roomFor:2,totalSlots:0,availableSlots:0,price:50,priceThreshold:0};
+const photo={type:'image/jpeg',size:100};const base={draft,roomMode:false,confirmed:false,photos:[photo,null,null],videos:[null,null,null],roomLayoutError:null,roomPriceError:null};
+const withDraft=(patch)=>({...base,draft:{...draft,...patch}});
+test('all seven steps accept a valid whole-unit listing with zero videos',()=>{assert.equal(propertySteps.length,7);for(let i=0;i<7;i++)assert.equal(v(i,base),null);});
+test('property identity and location are required',()=>{assert.ok(v(0,withDraft({propertyName:'a'})));assert.ok(v(1,withDraft({latitude:null})));assert.ok(v(1,withDraft({address:''})));});
+test('accommodation counts cannot be inconsistent',()=>{assert.ok(v(2,withDraft({availableSlots:1,totalSlots:0})));assert.ok(v(2,withDraft({bathrooms:0.5})));});
+test('description and rent remain mandatory',()=>{assert.ok(v(3,withDraft({description:''})));assert.ok(v(4,withDraft({price:0})));});
+test('photos required but videos optional',()=>{assert.ok(v(5,{...base,photos:[]}));assert.equal(v(5,base),null);assert.ok(v(5,{...base,photos:[{type:'application/pdf',size:100}]}));});
+test('boarding layout and pricing use separate checks',()=>{const input={...base,roomMode:true,roomPriceError:'Missing rent'};assert.equal(v(2,input),null);assert.equal(v(4,input),'Missing rent');assert.equal(v(2,{...input,roomLayoutError:'Bad layout'}),'Bad layout');});
+test('boarding requires truthful empty-property confirmation',()=>{assert.ok(v(6,{...base,roomMode:true}));assert.equal(v(6,{...base,roomMode:true,confirmed:true}),null);});
+test('wizard step navigation does not call the listing write directly',()=>{const source=fs.readFileSync(path.join(__dirname,'../src/components/LandlordWorkspace.tsx'),'utf8');assert.match(source,/const last=wizardStep===6/);assert.match(source,/if\(last\)\{await save\(e\);return;\}/);assert.match(source,/if\(created\)\{await save\(e\);return;\}/);assert.match(source,/if\(!existing\)return <section className="nw-onboarding"/);});

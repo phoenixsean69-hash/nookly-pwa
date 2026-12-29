@@ -89,7 +89,7 @@ export function SignInPage({ online, onLogin, user }: AuthProps) {
       <div className="nookly-auth-symbol"><KeyRound size={23}/></div>
       <span className="section-kicker">WELCOME BACK</span>
       <h1>Sign in to Nookly</h1>
-      <p className="nookly-auth-lede">Your Nookly Mobile account works here too. Sign in to manage your accommodation and profile.</p>
+      <p className="nookly-auth-lede">Sign in to manage your accommodation and profile.</p>
       {!online && <p role="status" className="nookly-auth-notice">You're offline. Browsing saved homes is still available.</p>}
       <form className="nookly-auth-form" onSubmit={submit}>
         <label className="nookly-auth-field"><span>Email address</span><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
@@ -210,7 +210,7 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
             <button type="button" className={`nookly-choice ${form.userMode==='tenant'?'selected':''}`} onClick={()=>setForm(prev=>({...prev,userMode:'tenant',tenantType:prev.tenantType||'student'}))} aria-pressed={form.userMode==='tenant'}>
               <span className="nookly-choice-icon"><Home size={21}/></span><span><strong>Tenant</strong><small>Find and manage a place to live</small></span>{form.userMode==='tenant'&&<Check size={18}/>}</button>
             <button type="button" className={`nookly-choice ${form.userMode==='landlord'?'selected':''}`} onClick={()=>setForm(prev=>({...prev,userMode:'landlord',tenantType:undefined,schoolLocation:'',organizationId:'',institutionNotListed:false}))} aria-pressed={form.userMode==='landlord'}>
-              <span className="nookly-choice-icon"><Building2 size={21}/></span><span><strong>Landlord</strong><small>List properties and manage tenants</small></span>{form.userMode==='landlord'&&<Check size={18}/>}</button>
+              <span className="nookly-choice-icon"><Building2 size={21}/></span><span><strong>Agent</strong><small>List properties and manage tenants</small></span>{form.userMode==='landlord'&&<Check size={18}/>}</button>
           </div>
         </fieldset>
         {form.userMode==='tenant' && <fieldset className="nookly-choice-section"><legend>What type of tenant are you?</legend>
@@ -252,7 +252,6 @@ export function SignUpPage({ online, onLogin, user }: AuthProps) {
       <p className="nookly-auth-switch">Already have an account? <Link to={`/sign-in${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`}>Sign in</Link></p>
       {!recoverMode && <p className="nookly-auth-switch">Login account created but the profile failed? <Link to="/sign-up?recover=1">Finish existing registration</Link></p>}
       {recoverMode && <p className="nookly-auth-switch">No account yet? <Link to="/sign-up">Create a new account instead</Link></p>}
-      <p className="nookly-auth-subnote"><ShieldCheck size={14}/> Your account is shared with Nookly Mobile. No Rides or SOS on this PWA.</p>
     </section>
     <AuthVisual registration/>
   </main>;

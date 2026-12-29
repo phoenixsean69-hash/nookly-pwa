@@ -1,4 +1,5 @@
 import { NooklyError, reportError } from './errors';
+import { prepareAvatar } from './avatarUpload';
 import { account, databases, ID, Query, requireSetting, settings, storage } from './appwrite';
 import { getCachedProfile, setCachedProfile } from './offline';
 import type { NooklyUser, TenantType } from '../types';
@@ -152,7 +153,7 @@ function validateRegistration(input: RegisterInput): void {
   }
   if (input.password.length < 8) throw new Error('Password must have at least 8 characters.');
   if (input.password !== input.confirmPassword) throw new Error('Passwords do not match.');
-  if (input.avatarFile && (!input.avatarFile.type.startsWith('image/') || input.avatarFile.size > 5 * 1024 * 1024)) {
+  if (input.avatarFile && (!['image/jpeg','image/png','image/webp'].includes(input.avatarFile.type) || input.avatarFile.size > 5 * 1024 * 1024)) {
     throw new Error('Choose a photo (JPG, PNG or WebP) smaller than 5 MB.');
   }
 }
@@ -171,6 +172,7 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
   const tenantType = input.userMode === 'tenant' ? input.tenantType : undefined;
   const schoolLocation = tenantType === 'student' ? input.schoolLocation!.trim().toLowerCase() : undefined;
   let auth: { $id: string; email: string };
+  let existingProfile: NooklyUser | undefined;
 
   if (mode === 'repair') {
     // The Appwrite auth account already exists. NEVER create another one here.
@@ -194,9 +196,11 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
       queries: [Query.equal('accountId', auth.$id), Query.limit(1)],
     });
     if (existing.documents.length) {
-      const user = existing.documents[0] as unknown as NooklyUser;
-      rememberPwaAccount(auth.$id);
-      return { user, warnings: [] };
+      existingProfile = existing.documents[0] as unknown as NooklyUser;
+      if (existingProfile.accountId !== auth.$id ||
+          !['tenant','student','landlord'].includes(existingProfile.userMode)) {
+        throw new NooklyError('This account cannot be repaired here.');
+      }
     }
   } else {
     const created = await account.create({ userId: ID.unique(), email, password: input.password, name });
@@ -209,7 +213,9 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
   }
 
   let userDoc: NooklyUser;
-  try {
+  if (existingProfile) {
+    userDoc = existingProfile;
+  } else try {
     userDoc = await databases.createDocument({
       databaseId: requireSetting(settings.databaseId, 'VITE_APPWRITE_DATABASE_ID'),
       collectionId: requireSetting(settings.usersCollectionId, 'VITE_APPWRITE_USERS_COLLECTION_ID'),
@@ -231,49 +237,167 @@ export async function createAccount(input: RegisterInput, mode: 'new' | 'repair'
   rememberPwaAccount(auth.$id);
   try { await setCachedProfile(auth.$id, userDoc); } catch { /* Optional. */ }
   const warnings: string[] = [];
-  const createSupportingDoc = async (collectionId: string, label: string, data: Record<string, unknown>) => {
-    if (!collectionId) { reportError('register','configuration'); warnings.push('Some account setup details are incomplete. Contact Nookly support if a feature is unavailable.'); return; }
-    try { await databases.createDocument({ databaseId: settings.databaseId, collectionId, documentId: ID.unique(), data }); }
-    catch (error) { reportError('register','unknown'); warnings.push('Some account setup details could not be saved. Contact Nookly support if a feature is unavailable.'); }
+
+  const createSupportingDoc = async (
+    collectionId: string,
+    label: string,
+    data: Record<string, unknown>
+  ) => {
+    if (!collectionId) {
+      reportError('register', 'configuration');
+      warnings.push(label + ' setup is incomplete.');
+      return;
+    }
+
+    const userId = String(data.userId);
+
+    const find = async () => {
+      const result = await databases.listDocuments({
+        databaseId: settings.databaseId,
+        collectionId,
+        queries: [
+          Query.equal('userId', userId),
+          Query.limit(2)
+        ],
+      });
+
+      return result.documents;
+    };
+
+    try {
+      const existing = await find();
+
+      if (existing.length > 1) {
+        warnings.push(label + ' needs support attention.');
+        return;
+      }
+
+      if (existing.length === 1) return;
+
+      try {
+        await databases.createDocument({
+          databaseId: settings.databaseId,
+          collectionId,
+          documentId: userId,
+          data,
+        });
+      } catch (error) {
+        // Recover if a write succeeded but its response was lost.
+        const recovered = await find();
+        if (recovered.length !== 1) throw error;
+      }
+    } catch (error) {
+      reportError('register', 'unknown');
+      const code = Number(
+        (error as {code?: unknown})?.code
+      );
+
+      console.warn('[NOOKLY REGISTRATION]', {
+        stage: label,
+        status: Number.isInteger(code) ? code : 0
+      });
+
+      warnings.push(
+        label + ' could not be completed. Try finishing registration again.'
+      );
+    }
   };
 
-  if (input.userMode === 'tenant') {
-    // Same fields as Nookly Mobile's createUser() onboarding.
-    await createSupportingDoc(settings.tenantProfilesCollectionId, 'Tenant profile', {
-      userId: auth.$id,
-      tenantScore: 0, isIdVerified: false,
-      landlordReviews: JSON.stringify([]),
-      onTimePayments: 0, totalPayments: 0, paymentReliability: 0,
-      previousLandlords: [], totalRentalMonths: 0, screeningStatus: 'none',
-    });
-    await createSupportingDoc(settings.organizationTenantsCollectionId, 'Organization-tenant record', {
-      userId: userDoc.$id, email, name, avatar: userDoc.avatar || initialsAvatarUrl(name), tenantPhone: phone,
-    });
-  } else {
-    await createSupportingDoc(settings.landlordsCollectionId, 'Landlord profile', {
-      userId: userDoc.$id, email, phone, properties: 0,
-    });
+  if (userDoc.userMode === 'tenant' ||
+      userDoc.userMode === 'student') {
+
+    await createSupportingDoc(
+      settings.tenantProfilesCollectionId,
+      'Tenant profile',
+      {
+        userId: auth.$id,
+        tenantScore: 0,
+        isIdVerified: false,
+        landlordReviews: JSON.stringify([]),
+        onTimePayments: 0,
+        totalPayments: 0,
+        paymentReliability: 0,
+        previousLandlords: JSON.stringify([]),
+        totalRentalMonths: 0,
+      }
+    );
+
+    // Organization tenancy records belong to the lease workflow.
+
+  } else if (userDoc.userMode === 'landlord') {
+
+    await createSupportingDoc(
+      settings.landlordsCollectionId,
+      'Landlord profile',
+      {
+        userId: userDoc.$id,
+        email: auth.email,
+        properties: 0,
+      }
+    );
+
+    // The real phone number remains in users.phone.
+    // The legacy landlord phone attribute expects a URL.
   }
 
-  // Profile photo is optional and runs only once the account has a session.
+
   if (input.avatarFile) {
-    if (!settings.bucketId) warnings.push('Your account is ready, but your profile photo couldn’t be uploaded.');
-    else {
-      try {
-        const uploaded = await storage.createFile({
-          bucketId: settings.bucketId, fileId: ID.unique(), file: input.avatarFile,
-        });
-        const avatar = String(storage.getFileView({ bucketId: settings.bucketId, fileId: uploaded.$id }));
-        const saved = await databases.updateDocument({
-          databaseId: settings.databaseId, collectionId: settings.usersCollectionId,
-          documentId: userDoc.$id, data: { avatar },
-        });
-        userDoc = saved as unknown as NooklyUser;
-      } catch (error) {
-        reportError('register','unknown'); warnings.push('Your account is ready, but your profile photo couldn’t be uploaded. Your initials will be shown instead.');
-      }
+    let stage = 'prepare';
+
+    try {
+      const bucketId = requireSetting(
+        settings.bucketId,
+        'VITE_APPWRITE_BUCKET_ID'
+      );
+
+      const photo = await prepareAvatar(input.avatarFile);
+
+      stage = 'upload';
+
+      const uploaded = await storage.createFile({
+        bucketId,
+        fileId: ID.unique(),
+        file: photo,
+      });
+
+      stage = 'profile-update';
+
+      const avatar = String(storage.getFileView({
+        bucketId,
+        fileId: uploaded.$id,
+      }));
+
+      const saved = await databases.updateDocument({
+        databaseId: settings.databaseId,
+        collectionId: settings.usersCollectionId,
+        documentId: userDoc.$id,
+        data: { avatar },
+      });
+
+      userDoc = saved as unknown as NooklyUser;
+
+    } catch (error) {
+      reportError('register', 'unknown');
+
+      const code = Number(
+        (error as {code?: unknown})?.code
+      );
+
+      console.warn('[NOOKLY AVATAR]', {
+        stage,
+        status: Number.isInteger(code) ? code : 0
+      });
+
+      warnings.push(
+        stage === 'prepare'
+          ? 'We could not prepare your photo. Try another JPG or PNG.'
+          : stage === 'upload'
+          ? 'Your profile photo could not be uploaded. You can try again.'
+          : 'Your photo was uploaded, but we could not update your profile.'
+      );
     }
   }
+
   try { await setCachedProfile(auth.$id, userDoc); } catch { /* Optional cache. */ }
   return { user: userDoc, warnings: [...new Set(warnings)] };
 }

@@ -1,3 +1,4 @@
+import { FeaturedSkeleton, PropertyGridSkeleton, PropertyDetailSkeleton } from './components/Skeletons';
 import { NooklyError, reportError } from './lib/errors';
 import { PropertyRulesList } from './components/PropertyRules';
 import { parsePropertyRules } from './lib/propertyRules';
@@ -357,7 +358,7 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
         </div>
         <section className="featured-section">
           <div className="native-section-heading"><div><h2>Featured</h2><p>{school ? 'Explore properties and check their distance to your institution' : 'Best-performing Nookly properties'}</p></div><Link to="/explore" className="native-see-all">See all</Link></div>
-          {state.loading && !state.properties.length ? <div className="native-featured-row">{[0,1,2].map(i=><div className="native-featured-skeleton" key={i}/>)}</div>
+          {state.loading && !state.properties.length ? <FeaturedSkeleton/>
             : featured.length > 0 ? <div className="native-featured-row">{featured.map(p=><FeaturedCardWeb property={p} state={state} key={p.$id}/>)}</div>
             : <div className="native-featured-empty">No supported properties found yet.</div>}
         </section>
@@ -375,7 +376,7 @@ function Explore({ state, mode = 'explore' }: { state: AppState; mode?: 'home' |
       <div className="native-section-heading recommended-heading"><div><h2>{isHome ? 'Recommended' : student ? 'Student accommodation' : 'All accommodation'}</h2><p>{isHome ? 'Ranked housing from Nookly' : 'Search and filter Nookly accommodation'}</p></div><Link to="/map" className="native-refresh"><MapPin size={17}/> View map</Link><button className="native-refresh" disabled={!state.online || state.loading} onClick={()=>void state.refresh()} aria-label="Refresh properties"><RefreshCw size={18} className={state.loading?'spinning':''}/><span>Refresh</span></button></div>
       {(state.fromCache || state.loadError) && <div className={`status-line ${state.loadError && !state.properties.length ? 'status-error' : ''}`} role="status">{state.fromCache && <><Bookmark size={16}/> Showing previously loaded properties</>}{state.loadError&&state.properties.length>0&&<span>{state.loadError}</span>}</div>}
       <div className="mobile-result-count">{state.loading&&!state.properties.length?'Loading accommodation…':`${visible.length} propert${visible.length===1?'y':'ies'} found`}</div>
-      {state.loading && !state.properties.length ? <div className="card-grid">{Array.from({length:6},(_,i)=><div className="card-skeleton" key={i}/>)}</div>
+      {state.loading && !state.properties.length ? <PropertyGridSkeleton/>
         : visible.length ? <div className="card-grid">{visible.map(property=><PropertyCard key={property.$id} property={property} state={state}/>)}</div>
         : <Empty icon={<Search size={32}/>} title={state.loadError?'Unable to load properties':'No matching homes yet'} desc={state.loadError || 'Try another search term, property type or location.'} action={<button className="btn" onClick={()=>{setSearch('');setLocation('');setMax('');setCategory('All');setRequiredFacilities([]);void state.refresh()}}>Try again</button>}/>}
     </div>
@@ -428,7 +429,7 @@ function Detail({ state }: { state: AppState }) {
     return () => { active = false; };
   }, [liveRevision, id, state.accountId, state.online]);
 
-  if (loading) return <div className="container page-inner"><p>Loading property details…</p></div>;
+  if (loading) return <PropertyDetailSkeleton/>;
   if (!property) return <div className="container page-inner"><Empty title="Property unavailable" desc={failure || 'This property is not in your saved offline data.'} action={<Link className="btn" to="/">Back to Explore</Link>}/></div>;
   const landlordPreview = isLandlord(state.user);
   if (landlordPreview && property.creatorId !== state.user?.accountId) return <Navigate to="/landlord" replace/>;
@@ -461,7 +462,7 @@ function Saved({ state }: { state: AppState }) {
     {state.accountId === 'guest' && <div className="status-line">You're browsing as a guest. Favorites are stored on this device; sign in to save them to your account.</div>}
     {state.accountId !== 'guest' && state.guestFavorites > 0 && <div className="guest-import" role="region" aria-label="Import saved guest homes"><div><strong>You have {state.guestFavorites} guest-saved home(s) on this device.</strong><p>Import them into this account? We won't import them unless you choose to.</p></div><button className="btn" onClick={()=>void state.importGuestFavorites().catch(err=>notify(errorMessage(err,'importFavorites'),'warning'))}>Import guest favorites</button></div>}
     {state.pendingFavorites>0 && <div className="status-line"><RefreshCw size={16}/>{state.pendingFavorites} favorite change(s) waiting to sync.</div>}
-    {properties.length ? <div className="card-grid">{properties.map(p=><PropertyCard key={p.$id} property={p} state={state}/>)}</div> : <Empty icon={<Heart size={34}/>} title="Your shortlist is empty" desc="Tap the heart on any home to keep it here." action={<Link to="/" className="btn">Browse homes <ArrowRight size={17}/></Link>}/>}
+    {properties.length ? <div className="card-grid">{properties.map(p=><PropertyCard key={p.$id} property={p} state={state}/>)}</div> : state.loading ? <PropertyGridSkeleton/> : <Empty icon={<Heart size={34}/>} title="Your shortlist is empty" desc="Tap the heart on any home to keep it here." action={<Link to="/" className="btn">Browse homes <ArrowRight size={17}/></Link>}/>}
   </section>;
 }
 

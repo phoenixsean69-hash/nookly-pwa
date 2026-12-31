@@ -1,3 +1,4 @@
+import { DashboardSkeleton } from './Skeletons';
 import { InlineNotice } from './feedback/InlineNotice';
 import { useEffect,useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -67,7 +68,7 @@ export default function LandlordDashboard({user,online}:{user:NooklyUser|null;on
     {!online&&<p className="nw-alert" role="status">Offline. {data?'Showing the last loaded figures from this session.':'Connect to load your business data.'}</p>}
     {error&&<InlineNotice tone="error">{error}</InlineNotice>}
     {data?.warning&&<p className="nw-alert" role="status">{data.warning}</p>}
-    {loading&&<p className="muted" role="status">{data?'Refreshing business data…':'Loading your business data…'}</p>}
+    {loading&&(!data?<DashboardSkeleton/>:<p className="muted" role="status">Refreshing business data…</p>)}
     {stats&&<>
       <div className="nd-metrics">
         <Link to="/landlord" className="nd-metric"><span><Building2 size={17}/>Properties</span><strong>{number(stats.listings)}</strong><small>{number(stats.active)} marked available</small></Link>

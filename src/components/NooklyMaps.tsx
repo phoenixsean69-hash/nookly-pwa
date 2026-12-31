@@ -1,3 +1,4 @@
+import { MapResultsSkeleton, MapCanvasSkeleton } from './Skeletons';
 import { InlineNotice } from './feedback/InlineNotice';
 import { humanizeError } from '../lib/errors';
 // NOOKLY_ZIM_POI_V1
@@ -155,8 +156,8 @@ export function MapBrowsePage({properties,loading=false}: {properties:Property[]
     {locationError&&<p className="nookly-map-notice" role="status">{locationError}</p>}
     <div className="nookly-map-browse-grid">
       <div className="nookly-maps-results">
-        <div className="nookly-map-count"><strong>{filtered.length} mapped {filtered.length===1?'home':'homes'}</strong><span>{located.length} geolocated out of {properties.length} available listings</span></div>
-        {filtered.length===0?<div className="nookly-map-empty">{loading?'Loading homes…':'No properties match these map filters. Try a different area or use the list view.'}</div>:filtered.map(p=>{
+        <div className="nookly-map-count">{loading&&!properties.length?<span>Loading mapped properties…</span>:<><strong>{filtered.length} mapped {filtered.length===1?'home':'homes'}</strong><span>{located.length} geolocated out of {properties.length} available listings</span></>}</div>
+        {filtered.length===0?(loading?<MapResultsSkeleton/>:<div className="nookly-map-empty">No properties match these map filters. Try a different area or use the list view.</div>):filtered.map(p=>{
           const c=propertyCoordinates(p)!;const active=selected?.$id===p.$id;
           return <article key={p.$id} className={`nookly-map-result ${active?'active':''}`}>
             <button type="button" className="nookly-map-select" onClick={()=>setSelectedId(p.$id)} aria-label={`Show ${nameOf(p)} on map`}>
@@ -168,7 +169,7 @@ export function MapBrowsePage({properties,loading=false}: {properties:Property[]
         })}
       </div>
       <div className="nookly-map-large">
-        {points.some(p=>p.kind==='home')?<MapCanvas points={points} selectedId={selected?.$id} onSelect={setSelectedId} zoom={13}/>:<div className="nookly-map-empty nookly-map-empty-big"><MapPin size={26}/> No mapped properties to display</div>}
+        {loading&&!properties.length?<MapCanvasSkeleton/>:points.some(p=>p.kind==='home')?<MapCanvas points={points} selectedId={selected?.$id} onSelect={setSelectedId} zoom={13}/>:<div className="nookly-map-empty nookly-map-empty-big"><MapPin size={26}/> No mapped properties to display</div>}
         {selected&&<div className="nookly-map-active-card"><span><strong>{nameOf(selected)}</strong><small>{selected.address||'Address not provided'}</small></span><Link className="btn btn-small" to={`/properties/${encodeURIComponent(selected.$id)}`}>Details <ArrowRight size={15}/></Link></div>}
       </div>
     </div>

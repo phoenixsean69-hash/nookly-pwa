@@ -1,3 +1,4 @@
+import { MatchSkeleton } from './Skeletons';
 import { InlineNotice } from './feedback/InlineNotice';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -106,7 +107,7 @@ export default function RoommateMatch({user,online}:{user:NooklyUser|null;online
     {!online&&<div className="match-notice">You’re offline. Matching profiles need an online connection; your property browsing remains available.</div>}
     {error&&<InlineNotice tone="error">{error}</InlineNotice>}
     {notice&&<div className="match-notice match-success" role="status">{notice}</div>}
-    {loading?<div className="match-empty"><RefreshCw className="spinning" size={22}/><p>Loading your roommate profile…</p></div>:<>
+    {loading?<MatchSkeleton/>:<>
       <div className="match-layout"><aside className="match-sidebar">
         {myProfile&&!editing?<div className="match-profile"><div className="match-profile-head"><div className="match-profile-avatar">{user.name?.charAt(0)?.toUpperCase()||'N'}</div><div><strong>{user.name}</strong><small>{myProfile.isActive!==false?'Visible to compatible tenants':'Profile hidden'}</small></div></div><div className="match-profile-facts"><span><MapPin size={15}/>{myProfile.preferredLocation}</span><span>Budget <strong>${Number(myProfile.budget||0).toLocaleString('en-ZW')}/month</strong></span><span><ShieldCheck size={15}/> {profileCompleteness(myProfile)}/5 key details completed</span></div><button className="btn btn-wide" onClick={()=>{setEditing(true);setPublish(myProfile.isActive!==false);setConsent(false);}}><Edit3 size={16}/> Edit profile</button><button className="btn outline-btn btn-wide" onClick={()=>void toggleVisibility()} disabled={busy||!online}>{myProfile.isActive!==false?<><EyeOff size={16}/> Hide my profile</>:<><Eye size={16}/> Make profile visible</>}</button></div>:null}
         {editing&&<form className="match-form" onSubmit={save}><div className="match-form-title"><h2>{myProfile?'Edit your search':'Create your roommate profile'}</h2><p>Tell us about your ideal shared home.</p></div>
